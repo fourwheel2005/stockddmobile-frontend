@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  agreedPriceCheck, depositDue, depositPlanProblem, depositRemaining, installmentPresetFromDeposit, reservationNoFromError,
+  agreedPriceCheck, depositDue, depositPlanProblem, depositRemaining, installmentPresetFromDeposit, depositTopUp, installmentTender,
+  paymentMethodForDeposit, reservationNoFromError, saleTypeProblem,
 } from '../deposit';
 import { reconcileDrawer } from '@/lib/cash/drawerReconciliation';
 import { receiptDueBeforeDeposit, type ReceiptData } from '@/lib/escpos/ddmobileReceipt';
@@ -131,5 +132,84 @@ describe('installmentPresetFromDeposit (FIX-239)', () => {
   });
   it('a cash reservation presets nothing', () => {
     expect(installmentPresetFromDeposit({ installmentDown: null, installmentMonths: null, installmentMonthly: null })).toBeNull();
+  });
+});
+
+// FIX-240: ลูกค้ากลับมารับเครื่อง — ช่องเงินสด/เงินโอนของบิลผ่อนต้องคิดจากยอดหลังหักมัดจำ
+// เคสจริงบนจอ: ดาวน์ 12,900 มัดจำ 1,000 → กล่องผ่อนบอก "เงินสด 12,900" ทั้งที่ต้องรับ 11,900
+describe('installmentTender (FIX-240)', () => {
+  it('takes the deposit off the down before splitting cash and transfer', () => {
+    expect(installmentTender({ customerPays: 12900, prepaidCredit: 1000, transfer: 0 }))
+      .toEqual({ net: 11900, transfer: 0, cash: 11900, creditOver: false });
+    expect(installmentTender({ customerPays: 12900, prepaidCredit: 1000, transfer: 5000 }))
+      .toEqual({ net: 11900, transfer: 5000, cash: 6900, creditOver: false });
+  });
+  it('a transfer larger than what is left is the whole remainder, never more', () => {
+    expect(installmentTender({ customerPays: 12900, prepaidCredit: 1000, transfer: 12900 }))
+      .toEqual({ net: 11900, transfer: 11900, cash: 0, creditOver: false });
+  });
+  it('a deposit equal to the down leaves nothing to collect', () => {
+    expect(installmentTender({ customerPays: 12900, prepaidCredit: 12900, transfer: 3000 }))
+      .toEqual({ net: 0, transfer: 0, cash: 0, creditOver: false });
+  });
+  it('flags a deposit larger than today\'s amount (bill cannot close)', () => {
+    expect(installmentTender({ customerPays: 0, prepaidCredit: 2000, transfer: 0 }))
+      .toEqual({ net: 0, transfer: 0, cash: 0, creditOver: true });
+  });
+  it('without a deposit it is the plain cash/transfer split, and ignores junk input', () => {
+    expect(installmentTender({ customerPays: 5000, prepaidCredit: 0, transfer: -50 }))
+      .toEqual({ net: 5000, transfer: 0, cash: 5000, creditOver: false });
+    expect(installmentTender({ customerPays: 5000.1, prepaidCredit: 0.05, transfer: Number.NaN }))
+      .toEqual({ net: 5000.05, transfer: 0, cash: 5000.05, creditOver: false });
+  });
+});
+
+describe('paymentMethodForDeposit (FIX-240)', () => {
+  it('an installment reservation opens as an installment bill', () => {
+    expect(paymentMethodForDeposit('CASH', true)).toBe('INSTALLMENT');
+    expect(paymentMethodForDeposit('TRANSFER', true)).toBe('INSTALLMENT');
+  });
+  it('a cash reservation never opens as an installment bill left over from the previous sale', () => {
+    expect(paymentMethodForDeposit('INSTALLMENT', false)).toBe('CASH');
+  });
+  it('a cash reservation keeps a cash/transfer/mixed choice the cashier already made', () => {
+    expect(paymentMethodForDeposit('CASH', false)).toBe('CASH');
+    expect(paymentMethodForDeposit('TRANSFER', false)).toBe('TRANSFER');
+    expect(paymentMethodForDeposit('MIXED', false)).toBe('MIXED');
+  });
+});
+
+describe('saleTypeProblem (FIX-240)', () => {
+  it('a new reservation must say cash or installment — no silent default', () => {
+    expect(saleTypeProblem(null)).toContain('เลือก');
+    expect(saleTypeProblem(false)).toBeNull();
+    expect(saleTypeProblem(true)).toBeNull();
+  });
+});
+
+// FIX-241: เคสจริง DP-20261204-79A2AC — ดาวน์ 12,900 จ่ายแล้ว 1,000 · กด "รับเงินเพิ่ม" ช่องยอดว่าง พนักงานต้องคิด 11,900 เอง
+describe('depositTopUp (FIX-241) — รับเงินเพิ่ม คิดยอดคงเหลือให้เอง', () => {
+  const inst = { agreedPrice: 38900, balance: 1000, dueAtSale: 11900, installmentDown: 12900, installmentMonths: 18 };
+  const cash = { agreedPrice: 32900, balance: 3000, dueAtSale: 29900, installmentDown: null, installmentMonths: null };
+
+  it('installment: what is left is the down minus what was paid', () => {
+    expect(depositTopUp(inst, 11900)).toEqual({ installment: true, base: 12900, paid: 1000, due: 11900, after: 0, problem: null });
+  });
+  it('cash: what is left is the full price minus what was paid', () => {
+    expect(depositTopUp(cash, 29900)).toEqual({ installment: false, base: 32900, paid: 3000, due: 29900, after: 0, problem: null });
+  });
+  it('a partial top-up shows what will still be due on pickup', () => {
+    expect(depositTopUp(inst, 5000)).toMatchObject({ after: 6900, problem: null });
+  });
+  it('rejects an empty amount and an amount above what is left', () => {
+    expect(depositTopUp(inst, 0).problem).toBe('กรอกยอดรับเพิ่ม');
+    expect(depositTopUp(inst, Number.NaN).problem).toBe('กรอกยอดรับเพิ่ม');
+    expect(depositTopUp(inst, 11901).problem).toContain('เกินเงินดาวน์');
+    expect(depositTopUp(cash, 30000).problem).toContain('เกินยอดคงเหลือ');
+  });
+  it('nothing left to take once the down is fully paid (the real reservation today)', () => {
+    const r = depositTopUp({ ...inst, balance: 12900, dueAtSale: 0 }, 100);
+    expect(r.due).toBe(0);
+    expect(r.problem).toContain('ครบแล้ว');
   });
 });

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { DepositArrivalModal, DepositEditModal, OrderDeviceModal } from '../DepositModals';
+import { DepositArrivalModal, DepositEditModal, DepositPaymentModal, OrderDeviceModal, ReserveDeviceModal } from '../DepositModals';
 import { SourceInput } from '../SourceInput';
 import type { DeviceDeposit } from '@/types/api';
 
@@ -97,6 +97,7 @@ describe('ลูกค้าผ่อน: ราคาเต็ม ≠ ดาว
     const html = render(<DepositEditModal deposit={wrong} onClose={() => {}} />);
     expect(html).toContain('ราคาเต็มที่ตกลง (ราคาขายทั้งเครื่อง)');
     expect(html).toContain('ต่ำกว่าราคาเครื่อง (฿38,900.00) อยู่ ฿26,000.00');
+    expect(html).toContain('ใช้ราคาเครื่อง ฿38,900.00');              // FIX-241: แก้ราคาเต็มได้ในคลิกเดียว
     expect(html).toContain('ไม่ใช่เงินดาวน์');
     expect(html).toContain('type="checkbox"');
   });
@@ -119,5 +120,85 @@ describe('ลูกค้าผ่อน: ราคาเต็ม ≠ ดาว
     expect(html).toContain('ลูกค้าจะซื้อแบบ');
     expect(html).toContain('ซื้อสด / โอน');
     expect(html).toContain('ผ่อน');
+  });
+});
+
+describe('ตอนจองต้องระบุว่าซื้อสดหรือผ่อน (FIX-240)', () => {
+  const SELECTED = 'border-purple-500 bg-purple-100 font-semibold text-purple-800';
+
+  it('a new reservation has no sale type pre-selected and says it must be chosen', () => {
+    for (const html of [render(<ReserveDeviceModal onClose={() => {}} />), render(<OrderDeviceModal onClose={() => {}} />)]) {
+      expect(html).toContain('ลูกค้าจะซื้อแบบ *');
+      expect(html).toContain('ต้องเลือกก่อนบันทึก');
+      expect(html).not.toContain(SELECTED);
+    }
+  });
+
+  it('editing keeps what the reservation says: cash stays cash, installment stays installment', () => {
+    const cash = render(<DepositEditModal deposit={{ ...base, kind: 'RESERVE', status: 'READY' }} onClose={() => {}} />);
+    expect(cash).toContain(SELECTED);
+    expect(cash).not.toContain('ต้องเลือกก่อนบันทึก');
+    expect(cash).not.toContain('เงินดาวน์ที่ตกลง *');
+    const inst = render(<DepositEditModal deposit={{
+      ...base, kind: 'RESERVE', status: 'READY', agreedPrice: 38900, installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590,
+    }} onClose={() => {}} />);
+    expect(inst).toContain('เงินดาวน์ที่ตกลง *');
+    expect(inst).toContain('รวมผ่อน ฿46,620.00');
+  });
+});
+
+describe('รับเงินเพิ่ม คิดยอดคงเหลือให้เอง (FIX-241)', () => {
+  const reserved: DeviceDeposit = { ...base, kind: 'RESERVE', status: 'READY', sourceName: null, productName: 'iPhone 17 Pro Max', listPrice: 38900 };
+
+  it('installment: shows down − paid = left, and pre-fills what is left (12,900 − 1,000 = 11,900)', () => {
+    const html = render(<DepositPaymentModal deposit={{
+      ...reserved, agreedPrice: 38900, paidTotal: 1000, balance: 1000, remaining: 37900, dueAtSale: 11900,
+      installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590,
+    }} onClose={() => {}} />);
+    expect(html).toContain('เงินดาวน์ที่ตกลง');
+    expect(html).toContain('฿12,900.00');
+    expect(html).toContain('− ฿1,000.00');
+    expect(html).toContain('คงเหลือที่ต้องรับ');
+    expect(html).toContain('฿11,900.00');
+    expect(html).toContain('value="11900"');
+    expect(html).toContain('ขาย (หักมัดจำ)');           // เครื่องอยู่ในร้าน → แนะนำปิดบิลขั้นตอนเดียว
+  });
+
+  it('cash: pre-fills full price − paid', () => {
+    const html = render(<DepositPaymentModal deposit={{ ...reserved, agreedPrice: 32900, balance: 3000, dueAtSale: 29900 }} onClose={() => {}} />);
+    expect(html).toContain('ราคาเต็มที่ตกลง');
+    expect(html).toContain('value="29900"');
+  });
+
+  it('a waiting order is not told to sell yet', () => {
+    const html = render(<DepositPaymentModal deposit={base} onClose={() => {}} />);
+    expect(html).toContain('value="29900"');
+    expect(html).not.toContain('ขาย (หักมัดจำ)');
+  });
+
+  it('fully paid: nothing to take, says so', () => {
+    const html = render(<DepositPaymentModal deposit={{
+      ...reserved, agreedPrice: 38900, balance: 12900, dueAtSale: 0, installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590,
+    }} onClose={() => {}} />);
+    expect(html).toContain('ครบแล้ว');
+    expect(html).not.toContain('value="0"');
+  });
+});
+
+describe('แก้ใบ: ปุ่มแผนผ่อนของร้านสำหรับเครื่องที่จองไว้ (FIX-241)', () => {
+  it('a reservation of a device in the shop offers the shop installment plans to fix a wrong reservation in one click', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['deposit-cart-item', 'd1'], {
+      installmentPlans: [{ label: 'ดาวน์ 12,900', down: 12900, promo: '', terms: [{ months: 12, monthly: 3590 }, { months: 18, monthly: 2590 }] }],
+    });
+    const html = renderToStaticMarkup(<QueryClientProvider client={qc}>
+      <DepositEditModal deposit={{
+        ...base, kind: 'RESERVE', status: 'READY', agreedPrice: 38900, listPrice: 38900, balance: 12900, dueAtSale: 0,
+        installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590,
+      }} onClose={() => {}} />
+    </QueryClientProvider>);
+    expect(html).toContain('18 เดือน');
+    expect(html).toContain('ดาวน์ ฿12,900.00 · ฿2,590.00/ด.');
+    expect(html).toContain('12 เดือน');
   });
 });

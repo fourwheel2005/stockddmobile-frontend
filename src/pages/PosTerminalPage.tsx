@@ -57,7 +57,9 @@ import { OrderDeviceModal, ReserveDeviceModal } from '@/components/deposits/Depo
 import { ReturnItemsModal, type ReturnItemsResult } from '@/components/sales/ReturnItemsModal';
 import { ExchangeBillPicker } from '@/components/sales/ExchangeBillPicker';
 import { useDepositPrinter } from '@/hooks/useDepositPrinter';
-import { depositDue, installmentPresetFromDeposit, reservationNoFromError } from '@/lib/pos/deposit';
+import {
+  depositDue, installmentPresetFromDeposit, installmentTender, paymentMethodForDeposit, reservationNoFromError,
+} from '@/lib/pos/deposit';
 
 const SHIPPING_PARTNER_OPTIONS: { value: ShippingPartner; label: string }[] = [
   { value: 'ICE',        label: 'น้ำแข็ง' },
@@ -441,16 +443,22 @@ export function PosTerminalPage() {
       }
       // FIX-239: ใบจองแบบผ่อน → ตั้งบิลผ่อนตามที่ตกลง (ราคาเต็มในตะกร้า · ดาวน์/งวด/ค่างวดของใบ · มัดจำหักจากดาวน์)
       const plan = installmentPresetFromDeposit(deposit);
+      // FIX-240: ใบซื้อสดห้ามค้างเป็นบิลผ่อนจากบิลก่อนหน้า (ดาวน์ 0 → "มัดจำมากกว่ายอดที่ต้องชำระ" ปิดบิลไม่ได้)
+      // + ล้างยอดโอน/งวดแรก/เงินรับที่พิมพ์ค้างไว้ → บิลที่เปิดขึ้นมาตรงกับที่ตกลงตอนจอง
+      setPaymentMethod((m) => paymentMethodForDeposit(m, plan != null));
+      setPayTransfer(0);
+      setPayFirstInstallment(false);
+      setTenderText('');
       if (plan) {
-        setPaymentMethod('INSTALLMENT');
         setInstallmentMonths(plan.months);
         setDownAmount(plan.down);
         setInstallmentMonthlyTouched(true);
         setInstallmentMonthly(plan.monthly);
       }
+      const next = deposit.dueAtSale > 0 ? 'เลือกรับเป็นเงินสด/โอนได้เลย' : 'จ่ายครบแล้ว ไม่ต้องรับเงินเพิ่ม กดปิดบิลได้เลย';
       toast.success(plan
-        ? `ขายใบ ${deposit.depositNo} แบบผ่อน · ดาวน์ ${formatTHB(plan.down)} − มัดจำ ${formatTHB(deposit.balance)} = จ่ายวันนี้ ${formatTHB(deposit.dueAtSale)} · ${plan.months} งวด × ${formatTHB(plan.monthly)}`
-        : `ขายใบ ${deposit.depositNo} · มัดจำแล้ว ${formatTHB(deposit.balance)} · คงเหลือ ${formatTHB(deposit.remaining)}`,
+        ? `ขายใบ ${deposit.depositNo} แบบผ่อน · ดาวน์ ${formatTHB(plan.down)} − มัดจำ ${formatTHB(deposit.balance)} = จ่ายวันนี้ ${formatTHB(deposit.dueAtSale)} · ${plan.months} งวด × ${formatTHB(plan.monthly)} · ${next}`
+        : `ขายใบ ${deposit.depositNo} · มัดจำแล้ว ${formatTHB(deposit.balance)} · คงเหลือ ${formatTHB(deposit.remaining)} · ${next}`,
         { duration: 6000 });
     } catch (e) {
       toast.error(extractErrorMessage(e));
@@ -941,7 +949,9 @@ export function PosTerminalPage() {
     depositDeviceMissing ? `ใบ ${activeDeposit!.depositNo}: ตะกร้าต้องมีเครื่องที่ลูกค้าจองไว้ (หรือกดยกเลิกการขายใบนี้)` :
     depositDueInfo.depositOver ? (exchangeCredit > 0
       ? `เครดิตเปลี่ยนเครื่อง${depositCredit > 0 ? ' + มัดจำ' : ''} ${formatTHB(prepaidCredit)} มากกว่ายอดที่ต้องชำระ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — ลดเครดิตเท่ายอดบิลใหม่ แล้วคืนส่วนต่างด้วย "รับคืนสินค้า" ที่บิลเดิม`
-      : `มัดจำ ${formatTHB(depositCredit)} มากกว่ายอดที่ต้องชำระ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — ปรับราคา หรือคืนมัดจำส่วนเกินก่อน`) :
+      : isInstallmentSel
+        ? `บิลผ่อน: มัดจำ ${formatTHB(depositCredit)} มากกว่ายอดจ่ายวันนี้ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — เพิ่มเงินดาวน์ให้ยอดจ่ายวันนี้ไม่น้อยกว่ามัดจำ (ลูกค้าซื้อสด/โอน ให้เปลี่ยนวิธีชำระ) หรือคืนมัดจำส่วนเกินก่อน`
+        : `มัดจำ ${formatTHB(depositCredit)} มากกว่ายอดที่ต้องชำระ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — ปรับราคา หรือคืนมัดจำส่วนเกินก่อน`) :
     discountExceedsSubtotal ? 'ส่วนลดเกินยอดรวมสินค้า' :
     installmentDiscountOver ? `บิลผ่อน: ส่วนลดหักจากยอดจ่ายวันนี้ ต้องไม่เกินดาวน์ + อุปกรณ์เสริม (${formatTHB(r2(downAmount + addOnToday))})` :
     shippingSplitOver ? 'ค่าส่งของตา+ยาย เกินค่าส่งรวม' :
@@ -1535,6 +1545,8 @@ export function PosTerminalPage() {
           firstInstallment={firstInstallment}
           payTransfer={payTransfer} setPayTransfer={setPayTransfer}
           tradeInValue={tradeInActive ? tradeInValueNum : 0}
+          depositCredit={depositCredit} depositNo={activeDeposit?.depositNo}
+          exchangeCredit={exchangeCredit} exchangeBillNo={activeExchange?.order.billNo}
           shopPlans={plansForCart(cart)}
         />
       )}
@@ -2191,6 +2203,9 @@ interface InstallmentPanelProps {
   /** ยอดรับวันนี้จ่ายเป็นเงินโอนเท่าไหร่ · ที่เหลือ = เงินสด (FIX-097) */
   payTransfer: number; setPayTransfer: (n: number) => void;
   tradeInValue: number;
+  /** FIX-240: มัดจำ/จอง และเครดิตเปลี่ยนเครื่อง ที่ลูกค้าจ่ายไว้แล้ว — หักจากยอดวันนี้ต่อจากเทิร์น ก่อนแยกสด/โอน */
+  depositCredit?: number; depositNo?: string | null;
+  exchangeCredit?: number; exchangeBillNo?: string | null;
   /** แผนผ่อนที่ร้านตั้งของเครื่องในตะกร้า (FIX-200) — null = ไม่มี ให้พิมพ์เอง */
   shopPlans: { line: CartLine; plans: PosInstallmentPlan[] } | null;
 }
@@ -2198,7 +2213,7 @@ interface InstallmentPanelProps {
 function InstallmentPanel({
   grandTotalTarget, addOnToday = 0, discount = 0, months, setMonths, monthly, setMonthly, monthlyTouched, setMonthlyTouched,
   downAmount, setDownAmount, payFirstInstallment, setPayFirstInstallment, firstInstallment,
-  payTransfer, setPayTransfer, tradeInValue, shopPlans,
+  payTransfer, setPayTransfer, tradeInValue, depositCredit = 0, depositNo, exchangeCredit = 0, exchangeBillNo, shopPlans,
 }: InstallmentPanelProps) {
   // FIX-200: เลือกแผน + เดือนจากตารางที่ร้านตั้ง → เติมดาวน์/ค่างวดของงวดนั้นให้ (พนักงานแก้ทับได้)
   const [planIdx, setPlanIdx] = useState(0);
@@ -2226,8 +2241,13 @@ function InstallmentPanel({
     downPayment: downAmount + firstInstallment, addOnToday, todayDiscount: discount, tradeInValue,
   });
   // รับเงินจริงเฉพาะเมื่อลูกค้าเป็นฝ่ายจ่ายส่วนต่าง; เครดิตเกินจะไปเป็น payout ฝั่งร้าน
-  const transferPart = Math.min(Math.max(0, payTransfer), settlement.customerPays);
-  const cashPart = Math.max(0, settlement.customerPays - transferPart);
+  // FIX-240: หักมัดจำ/เครดิตที่จ่ายไว้แล้วก่อนแยกสด/โอน — เดิมกล่องนี้ไม่รู้จักมัดจำ → บอกให้รับเงินเต็มดาวน์
+  // ทั้งที่การ์ดสรุปและ backend หักมัดจำแล้ว (ดาวน์ 12,900 มัดจำ 1,000: กล่องบอกเงินสด 12,900 · ของจริง 11,900)
+  const prepaid = r2(Math.max(0, depositCredit) + Math.max(0, exchangeCredit));
+  const tender = installmentTender({ customerPays: settlement.customerPays, prepaidCredit: prepaid, transfer: payTransfer });
+  const netToday = tender.net;
+  const transferPart = tender.transfer;
+  const cashPart = tender.cash;
 
   // ค่างวด/เดือน — พนักงานกรอกเองได้ (ยืดหยุ่น รองรับดอกเบี้ยบริษัทผ่อน) แล้วคูณกับจำนวนเดือน
   // ค่าตั้งต้น = เงินต้นคงเหลือ ÷ เดือน (ปัดขึ้น) จนกว่าผู้ใช้จะแก้เอง · state+touched อยู่ที่ parent (reset หลังปิดบิล)
@@ -2390,7 +2410,9 @@ function InstallmentPanel({
         {/* ยอดที่ต้องชำระวันนี้ (ยอดเดียว) + แยกเงินสด/เงินโอน (FIX-097) */}
         <div className="rounded-md border-2 border-amber-300 bg-amber-50/70 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-amber-900">ยอดวันนี้ก่อนหักเทิร์น</span>
+            <span className="text-sm font-semibold text-amber-900">
+              {prepaid > 0 ? (tradeInValue > 0 ? 'ยอดวันนี้ก่อนหักเทิร์นและที่จ่ายไว้แล้ว' : 'ยอดวันนี้ก่อนหักที่จ่ายไว้แล้ว') : 'ยอดวันนี้ก่อนหักเทิร์น'}
+            </span>
             <span className="text-lg font-bold text-amber-900">{formatTHB(todayDue)}</span>
           </div>
           {(addOnToday > 0 || discount > 0 || firstInstallment > 0) && (
@@ -2406,19 +2428,44 @@ function InstallmentPanel({
               <span>หักมูลค่าเครื่องเก่า</span><span>- {formatTHB(tradeInValue)}</span>
             </div>
           )}
+          {depositCredit > 0 && (
+            <div className="mt-2 flex justify-between border-t border-amber-200 pt-2 text-sm text-sky-700">
+              <span>หักมัดจำที่จ่ายไว้แล้ว{depositNo ? ` (${depositNo})` : ''}</span><span>- {formatTHB(depositCredit)}</span>
+            </div>
+          )}
+          {exchangeCredit > 0 && (
+            <div className="mt-2 flex justify-between border-t border-amber-200 pt-2 text-sm text-brand-700">
+              <span>หักเครดิตเปลี่ยนเครื่อง{exchangeBillNo ? ` (บิล ${exchangeBillNo})` : ''}</span><span>- {formatTHB(exchangeCredit)}</span>
+            </div>
+          )}
           <div className={`mt-2 flex justify-between border-t pt-2 text-sm font-bold ${settlement.storePays > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-            <span>{settlement.storePays > 0 ? 'ร้านจ่ายส่วนต่างให้ลูกค้า' : 'ลูกค้าชำระส่วนต่างให้ร้าน'}</span>
-            <span>{formatTHB(Math.abs(settlement.differenceAmount))}</span>
+            <span>{settlement.storePays > 0 ? 'ร้านจ่ายส่วนต่างให้ลูกค้า' : prepaid > 0 ? 'ลูกค้าจ่ายวันนี้ (คงเหลือ)' : 'ลูกค้าชำระส่วนต่างให้ร้าน'}</span>
+            <span>{formatTHB(settlement.storePays > 0 ? Math.abs(settlement.differenceAmount) : netToday)}</span>
           </div>
-          {settlement.customerPays > 0 ? (
+          {settlement.storePays > 0 ? (
+            <p className="mt-2 text-xs text-red-700">เลือกวิธีจ่ายส่วนต่าง เงินสด/โอน ในหัวข้อ “เทิร์นเครื่องเก่า”</p>
+          ) : netToday > 0 ? (
             <>
+              {/* FIX-240: ลูกค้ามารับเครื่อง จ่ายที่เหลือเป็นสดหรือโอน — กดครั้งเดียวจบ */}
+              <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="รับเงินวันนี้เป็น">
+                <button type="button" role="radio" aria-checked={transferPart === 0}
+                        onClick={() => setPayTransfer(0)}
+                        className={`rounded-md border px-3 py-1.5 text-sm font-medium ${transferPart === 0 ? 'border-emerald-500 bg-emerald-100 text-emerald-800' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                  <Banknote className="inline h-4 w-4 align-[-2px]" /> เงินสดทั้งหมด
+                </button>
+                <button type="button" role="radio" aria-checked={transferPart === netToday}
+                        onClick={() => setPayTransfer(netToday)}
+                        className={`rounded-md border px-3 py-1.5 text-sm font-medium ${transferPart === netToday ? 'border-emerald-500 bg-emerald-100 text-emerald-800' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                  <ArrowLeftRight className="inline h-4 w-4 align-[-2px]" /> โอนทั้งหมด
+                </button>
+              </div>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium"><ArrowLeftRight className="inline h-4 w-4 align-[-2px]" /> เงินโอน (บาท)</label>
                   <input
-                    type="number" min={0} max={settlement.customerPays} step="100" inputMode="numeric"
+                    type="number" min={0} max={netToday} step="100" inputMode="numeric"
                     className="input"
-                    value={Math.min(payTransfer, settlement.customerPays) || ''}
+                    value={transferPart || ''}
                     placeholder="0"
                     onChange={(e) => setPayTransfer(Math.max(0, Number(e.target.value) || 0))}
                   />
@@ -2431,11 +2478,16 @@ function InstallmentPanel({
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                กรอกยอดโอน · ที่เหลือระบบคิดเป็นเงินสดให้อัตโนมัติ (รวม = {formatTHB(settlement.customerPays)})
+                กรอกยอดโอน · ที่เหลือระบบคิดเป็นเงินสดให้อัตโนมัติ (รวม = {formatTHB(netToday)})
               </p>
             </>
-          ) : settlement.storePays > 0 ? (
-            <p className="mt-2 text-xs text-red-700">เลือกวิธีจ่ายส่วนต่าง เงินสด/โอน ในหัวข้อ “เทิร์นเครื่องเก่า”</p>
+          ) : tender.creditOver ? (
+            <p className="mt-2 text-xs font-semibold text-red-700">
+              ที่ลูกค้าจ่ายไว้แล้ว ({formatTHB(prepaid)}) มากกว่ายอดที่เหลือวันนี้ ({formatTHB(settlement.customerPays)}) — ปิดบิลไม่ได้:
+              เพิ่มเงินดาวน์ให้พอ หรือคืนส่วนเกินที่ใบมัดจำก่อน
+            </p>
+          ) : prepaid > 0 ? (
+            <p className="mt-2 text-xs text-emerald-700">ที่ลูกค้าจ่ายไว้แล้วครบยอดวันนี้พอดี — ไม่ต้องรับเงินเพิ่ม กดปิดบิลได้เลย</p>
           ) : (
             <p className="mt-2 text-xs text-emerald-700">ยอดเทิร์นพอดีกับยอดที่ต้องชำระวันนี้ ไม่ต้องรับหรือจ่ายเพิ่ม</p>
           )}
@@ -2445,8 +2497,9 @@ function InstallmentPanel({
           <Info className="inline h-3.5 w-3.5 align-[-2px]" /> ระบบจะบันทึก:
           {settlement.storePays > 0
             ? <> <strong>ร้านจ่ายลูกค้า {formatTHB(settlement.storePays)}</strong></>
-            : <> <strong>รับจากลูกค้า {formatTHB(settlement.customerPays)}</strong>
-                {' '}(<Banknote className="inline h-4 w-4 align-[-2px]" /> สด {formatTHB(cashPart)}{transferPart > 0 ? ` · โอน ${formatTHB(transferPart)}` : ''})</>}
+            : <> <strong>รับจากลูกค้า {formatTHB(netToday)}</strong>
+                {' '}(<Banknote className="inline h-4 w-4 align-[-2px]" /> สด {formatTHB(cashPart)}{transferPart > 0 ? ` · โอน ${formatTHB(transferPart)}` : ''})
+                {prepaid > 0 && <> · หักที่จ่ายไว้แล้ว {formatTHB(prepaid)}</>}</>}
           • <strong>{formatTHB(remaining)}</strong> ที่เหลือคือยอดผ่อน
           {firstInstallment > 0 && <> • จ่ายงวดแรกแล้ว เหลือ <strong>{months - 1} งวด × {formatTHB(monthly)}</strong></>}
         </div>
