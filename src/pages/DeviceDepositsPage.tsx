@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Bookmark, PackageCheck, PackagePlus, Pencil, Printer, Search, ShoppingCart, Wallet, XCircle } from 'lucide-react';
+import { AlertTriangle, Bookmark, PackageCheck, PackagePlus, Pencil, Printer, Search, ShoppingCart, Wallet, XCircle } from 'lucide-react';
 import { useDepositPrinter } from '@/hooks/useDepositPrinter';
 import { depositForfeited, depositPaymentText } from '@/lib/escpos/depositEscpos';
 import { deviceDepositsApi } from '@/api/deviceDeposits';
 import { formatTHB, formatDateTime } from '@/lib/format';
+import { agreedPriceCheck } from '@/lib/pos/deposit';
 import {
   DepositArrivalModal, DepositCancelModal, DepositEditModal, DepositPaymentModal, OrderDeviceModal, ReserveDeviceModal,
 } from '@/components/deposits/DepositModals';
@@ -110,10 +111,26 @@ export function DeviceDepositsPage() {
                 {d.sourceName && <div className="text-xs text-slate-600">แหล่งที่มา: {d.sourceName}</div>}
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
-                <Money label="ราคาตกลง" value={d.agreedPrice} />
+                <Money label="ราคาเต็ม" value={d.agreedPrice} />
                 <Money label="มัดจำแล้ว" value={d.balance} tone="text-emerald-700" />
-                <Money label={d.status === 'COMPLETED' ? 'หักในบิล' : 'คงเหลือ'} value={d.status === 'COMPLETED' ? (d.appliedAmount ?? 0) : d.remaining} tone="text-amber-700" />
+                <Money label={d.status === 'COMPLETED' ? 'หักในบิล' : d.installmentMonths != null ? 'ดาวน์คงเหลือ' : 'คงเหลือ'}
+                       value={d.status === 'COMPLETED' ? (d.appliedAmount ?? 0) : d.dueAtSale} tone="text-amber-700" />
               </div>
+              {/* FIX-239: ลูกค้าผ่อน — แผนที่ตกลง */}
+              {d.installmentMonths != null && (
+                <div className="rounded-md border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs text-purple-900">
+                  ผ่อน: ดาวน์ {formatTHB(d.installmentDown ?? 0)} · {d.installmentMonths} งวด × {formatTHB(d.installmentMonthly ?? 0)}/เดือน
+                  {' '}— มัดจำหักจากดาวน์
+                </div>
+              )}
+              {/* FIX-239: ราคาตกลงต่ำกว่าราคาเครื่องมาก = น่าจะกรอกเงินดาวน์ผิดช่อง → ขายแล้วยอดขายหาย */}
+              {(d.status === 'READY' || d.status === 'WAITING_ARRIVAL') && agreedPriceCheck(d.agreedPrice, d.listPrice)?.suspicious && (
+                <div className="flex gap-1.5 rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>ราคาเต็มที่ตกลง ({formatTHB(d.agreedPrice)}) ต่ำกว่าราคาเครื่อง ({formatTHB(d.listPrice!)}) มาก —
+                  ถ้าเป็นเงินดาวน์ ให้กด "แก้ไข" ใส่ราคาเต็ม แล้วเลือก "ผ่อน" ก่อนขาย</span>
+                </div>
+              )}
               {d.billNo && <div className="text-xs text-slate-500">บิลขาย {d.billNo}</div>}
               {d.cancelReason && <div className="text-xs text-rose-700">ยกเลิก: {d.cancelReason}</div>}
               {d.note && <div className="text-xs text-slate-500">หมายเหตุ: {d.note}</div>}
@@ -150,11 +167,16 @@ export function DeviceDepositsPage() {
                     </button>
                   )}
                   {d.status === 'READY' && (
-                    <button className="btn-primary" onClick={() => navigate(`/pos?deposit=${d.id}`)}>
+                    <button className="btn-primary" onClick={() => {
+                      if (agreedPriceCheck(d.agreedPrice, d.listPrice)?.suspicious
+                          && !confirm(`ราคาเต็มที่ตกลง ${formatTHB(d.agreedPrice)} ต่ำกว่าราคาเครื่อง ${formatTHB(d.listPrice!)} มาก\n`
+                            + 'ถ้าลูกค้าผ่อน ให้กด "แก้ไข" ใส่ราคาเต็ม + ดาวน์ก่อน — ยืนยันขายในราคานี้?')) return;
+                      navigate(`/pos?deposit=${d.id}`);
+                    }}>
                       <ShoppingCart className="h-4 w-4" /> ขาย (หักมัดจำ)
                     </button>
                   )}
-                  {d.remaining > 0 && (
+                  {d.dueAtSale > 0 && (
                     <button className="btn-secondary" onClick={() => setModal({ kind: 'pay', deposit: d })}>
                       <Wallet className="h-4 w-4" /> รับเงินเพิ่ม
                     </button>

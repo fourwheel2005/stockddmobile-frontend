@@ -58,7 +58,12 @@ export function buildDepositSlip(d: DeviceDeposit): Uint8Array {
   else if (d.serialNumber) b.textln(`SN: ${d.serialNumber}`);
   if (d.kind === 'ORDER' && d.status === 'WAITING_ARRIVAL' && d.expectedDate) b.textln(`คาดว่าเครื่องถึง: ${d.expectedDate}`);
 
-  b.separator('-', W).justify('ราคาที่ตกลง:', baht(d.agreedPrice), W);
+  b.separator('-', W).justify('ราคาเต็มที่ตกลง:', baht(d.agreedPrice), W);
+  // FIX-239: ลูกค้าผ่อน — ดาวน์/งวดที่ตกลง (มัดจำหักจากดาวน์)
+  if (d.installmentMonths != null && d.installmentDown != null) {
+    b.justify('เงินดาวน์ที่ตกลง:', baht(d.installmentDown), W);
+    if (d.installmentMonthly != null) b.textln(`ผ่อน ${d.installmentMonths} งวด x ${baht(d.installmentMonthly)}/เดือน`);
+  }
   b.separator('-', W);
   for (const p of d.payments) {
     b.justify(`${fmtDate(p.paidAt)} ${depositPaymentText(p)}`, `${p.kind === 'REFUND' ? '-' : ''}${baht(p.amount)}`, W);
@@ -72,8 +77,8 @@ export function buildDepositSlip(d: DeviceDeposit): Uint8Array {
     b.align('C').separator('=', W).textln('*** ยกเลิกแล้ว ***');
   } else {
     b.bold(true).size(1, 2).justify('มัดจำรวม:', baht(d.balance), W).size(1, 1).bold(false)
-      .justify(d.status === 'COMPLETED' ? 'หักในบิลขาย:' : 'คงเหลือชำระวันรับเครื่อง:',
-        baht(d.status === 'COMPLETED' ? (d.appliedAmount ?? d.balance) : d.remaining), W);
+      .justify(d.status === 'COMPLETED' ? 'หักในบิลขาย:' : dueAtSaleLabel(d),
+        baht(d.status === 'COMPLETED' ? (d.appliedAmount ?? d.balance) : d.dueAtSale), W);
     if (d.billNo) b.textln(`บิลขาย: ${d.billNo}`);
     if (d.note) b.textln(`หมายเหตุ: ${d.note}`);
     b.align('C').separator('-', W)
@@ -81,4 +86,9 @@ export function buildDepositSlip(d: DeviceDeposit): Uint8Array {
       .textln('และนำมาแสดงในวันรับเครื่อง');
   }
   return b.feed(3).cut().build();
+}
+
+/** ยอดที่ลูกค้าจ่ายวันรับเครื่อง (FIX-239) — ผ่อน = ดาวน์ที่เหลือ (ยอดผ่อนจ่ายรายเดือน) · สด = ราคาที่เหลือ */
+export function dueAtSaleLabel(d: Pick<DeviceDeposit, 'installmentMonths'>): string {
+  return d.installmentMonths != null ? 'ดาวน์คงเหลือชำระวันรับเครื่อง:' : 'คงเหลือชำระวันรับเครื่อง:';
 }

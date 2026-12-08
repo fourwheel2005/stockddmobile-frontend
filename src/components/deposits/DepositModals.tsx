@@ -12,7 +12,10 @@ import { ACQ_INFO, ACQ_ORDER } from '@/lib/acquisition';
 import { COLOR_OPTIONS, NETWORK_OPTIONS, STORAGE_OPTIONS, WARRANTY_NEW, WARRANTY_OPTIONS, warrantyNeedsExpire } from '@/lib/deviceOptions';
 import { isImeiLessName } from '@/lib/productKind';
 import { ImageEditor } from '@/components/MultiImageUpload';
-import { depositRemaining } from '@/lib/pos/deposit';
+import {
+  agreedPriceCheck, depositPlanProblem, depositRemaining, type DepositPlanInput,
+} from '@/lib/pos/deposit';
+import { monthsOfPlan, pickInstallmentDefaults, planLabel, type PosInstallmentPlan } from '@/lib/pos/installmentPlanPick';
 import { ImeiInput } from '@/components/ImeiInput';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { useBranchStore } from '@/stores/branchStore';
@@ -93,25 +96,140 @@ export function MethodPicker({ value, onChange, options = METHODS }: {
   );
 }
 
-/** สรุปเงิน: ราคาตกลง − มัดจำ = คงเหลือ */
-function MoneySummary({ agreed, deposit }: { agreed: number; deposit: number }) {
+/**
+ * สรุปเงิน — สด: ราคาเต็ม − มัดจำ = คงเหลือ · ผ่อน (FIX-239): ดาวน์ − มัดจำ = จ่ายวันรับเครื่อง แล้วผ่อนต่อ
+ * depositLabel: "มัดจำวันนี้" (ตอนจอง) / "มัดจำที่รับไว้" (ตอนแก้ใบ)
+ */
+function MoneySummary({ agreed, deposit, plan, depositLabel = 'มัดจำวันนี้' }: {
+  agreed: number; deposit: number; plan?: DepositPlanInput | null; depositLabel?: string;
+}) {
   const ok = Number.isFinite(agreed) && Number.isFinite(deposit);
+  const planOk = !!plan && Number.isFinite(plan.down) && plan.months > 0 && plan.monthly > 0;
   return (
     <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-      <div className="flex justify-between"><span>ราคาที่ตกลง</span><span className="font-semibold">{ok ? formatTHB(agreed) : '—'}</span></div>
-      <div className="flex justify-between text-emerald-700"><span>มัดจำวันนี้</span><span>− {ok ? formatTHB(deposit) : '—'}</span></div>
-      <div className="flex justify-between border-t border-amber-200 pt-1 font-bold text-amber-900">
-        <span>คงเหลือที่ลูกค้าต้องจ่ายวันรับเครื่อง</span><span>{ok ? formatTHB(depositRemaining(agreed, deposit)) : '—'}</span>
-      </div>
+      <div className="flex justify-between"><span>ราคาเต็มที่ตกลง (ทั้งเครื่อง)</span><span className="font-semibold">{ok ? formatTHB(agreed) : '—'}</span></div>
+      {plan ? (
+        <>
+          <div className="flex justify-between"><span>เงินดาวน์ที่ตกลง</span><span className="font-semibold">{planOk ? formatTHB(plan.down) : '—'}</span></div>
+          <div className="flex justify-between text-emerald-700"><span>{depositLabel} (หักจากดาวน์)</span><span>− {ok ? formatTHB(deposit) : '—'}</span></div>
+          <div className="flex justify-between border-t border-amber-200 pt-1 font-bold text-amber-900">
+            <span>ดาวน์คงเหลือ ลูกค้าจ่ายวันรับเครื่อง</span><span>{ok && planOk ? formatTHB(Math.max(0, plan.down - deposit)) : '—'}</span>
+          </div>
+          <div className="text-xs text-amber-800">
+            จากนั้นผ่อน {planOk ? `${plan.months} งวด × ${formatTHB(plan.monthly)}/เดือน` : '—'}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex justify-between text-emerald-700"><span>{depositLabel}</span><span>− {ok ? formatTHB(deposit) : '—'}</span></div>
+          <div className="flex justify-between border-t border-amber-200 pt-1 font-bold text-amber-900">
+            <span>คงเหลือที่ลูกค้าต้องจ่ายวันรับเครื่อง</span><span>{ok ? formatTHB(depositRemaining(agreed, deposit)) : '—'}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 function amountError(agreed: number, amount: number): string | null {
-  if (!(agreed > 0)) return 'กรอกราคาที่ตกลง';
+  if (!(agreed > 0)) return 'กรอกราคาเต็มที่ตกลง';
   if (!(amount > 0)) return 'กรอกยอดมัดจำ';
   if (amount > agreed) return 'มัดจำเกินราคาที่ตกลง';
   return null;
+}
+
+// ─── ลูกค้าซื้อแบบไหน (FIX-239) ───────────────────────────────────────────────
+// เคสจริง: ลูกค้าจะผ่อน พนักงานกรอก "ราคาที่ตกลง" เป็นเงินดาวน์ (12,900) ทั้งที่เครื่องราคา 38,900
+// → แยกช่อง ราคาเต็ม / ดาวน์ / งวด ให้ชัด + เตือนเมื่อราคาตกลงต่ำกว่าราคาเครื่องมาก
+
+function usePlanState(init?: { installmentDown: number | null; installmentMonths: number | null; installmentMonthly: number | null }) {
+  const has = init?.installmentMonths != null;
+  const [on, setOn] = useState(has);
+  const [down, setDown] = useState(has && init?.installmentDown != null ? String(init.installmentDown) : '');
+  const [months, setMonths] = useState(has ? String(init!.installmentMonths) : '');
+  const [monthly, setMonthly] = useState(has && init?.installmentMonthly != null ? String(init.installmentMonthly) : '');
+  const value: DepositPlanInput | null = on ? { down: num(down), months: num(months), monthly: num(monthly) } : null;
+  return { on, setOn, down, setDown, months, setMonths, monthly, setMonthly, value };
+}
+type PlanState = ReturnType<typeof usePlanState>;
+
+/** ช่องราคาเต็ม + คำเตือนถ้าต่ำกว่าราคาเครื่อง (น่าจะกรอกดาวน์ผิดช่อง → ต้องติ๊กยืนยัน) */
+function AgreedPriceField({ value, onChange, listPrice, confirmed, setConfirmed, hint }: {
+  value: string; onChange: (v: string) => void; listPrice: number | null | undefined;
+  confirmed: boolean; setConfirmed: (b: boolean) => void; hint?: string;
+}) {
+  const check = agreedPriceCheck(num(value), listPrice);
+  return (
+    <div className="col-span-2">
+      <Field label="ราคาเต็มที่ตกลง (ราคาขายทั้งเครื่อง) *"
+             hint={hint ?? 'ไม่ใช่เงินดาวน์ — ลูกค้าผ่อน ให้เลือก "ผ่อน" แล้วใส่ดาวน์ในช่องของมันด้านล่าง'}>
+        <input type="number" min={0} className="input text-right" value={value} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+      {check && (
+        <div className={`mt-1 rounded-md border px-2.5 py-1.5 text-xs ${check.suspicious ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+          ต่ำกว่าราคาเครื่อง ({formatTHB(listPrice!)}) อยู่ {formatTHB(check.below)}
+          {check.suspicious && (
+            <label className="mt-1 flex items-start gap-1.5 font-semibold">
+              <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              ยืนยัน: ราคานี้คือราคาขายทั้งเครื่องจริง ไม่ใช่เงินดาวน์ (ถ้าลูกค้าผ่อน ให้ใส่ราคาเต็ม แล้วเลือก "ผ่อน")
+            </label>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function suspiciousPriceError(agreed: string, listPrice: number | null | undefined, confirmed: boolean): string | null {
+  return agreedPriceCheck(num(agreed), listPrice)?.suspicious && !confirmed
+    ? 'ราคาตกลงต่ำกว่าราคาเครื่องมาก — ตรวจว่าไม่ได้กรอกเงินดาวน์ แล้วติ๊กยืนยัน' : null;
+}
+
+/** ซื้อสด / ผ่อน — ผ่อน: เลือกจากแผนที่ร้านตั้งของเครื่อง (ถ้ามี) หรือพิมพ์เอง */
+function SaleTypeFields({ plan, shopPlans }: { plan: PlanState; shopPlans?: PosInstallmentPlan[] | null }) {
+  const choices = (shopPlans ?? []).flatMap((p, i) => monthsOfPlan(p).map((m) => {
+    const d = pickInstallmentDefaults(shopPlans, i, m);
+    return d ? { key: `${i}-${m}`, label: (shopPlans!.length > 1 ? `${planLabel(p, i)} · ` : ''), ...d } : null;
+  })).filter((c): c is NonNullable<typeof c> => c != null);
+  return (
+    <div className="space-y-2 rounded-lg border border-purple-200 bg-purple-50/40 p-3">
+      <Field label="ลูกค้าจะซื้อแบบ">
+        <div className="flex gap-1.5">
+          {([[false, 'ซื้อสด / โอน'], [true, 'ผ่อน']] as const).map(([v, label]) => (
+            <button key={label} type="button" onClick={() => plan.setOn(v)}
+                    className={`rounded-md border px-3 py-1.5 text-sm ${plan.on === v ? 'border-purple-500 bg-purple-100 font-semibold text-purple-800' : 'border-slate-200 bg-white'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      {plan.on && (
+        <>
+          {choices.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {choices.map((c) => {
+                const active = num(plan.months) === c.months && num(plan.down) === c.down && num(plan.monthly) === c.monthly;
+                return (
+                  <button key={c.key} type="button"
+                          onClick={() => { plan.setDown(String(c.down)); plan.setMonths(String(c.months)); plan.setMonthly(String(c.monthly)); }}
+                          className={`rounded-md border px-2.5 py-1 text-left text-xs ${active ? 'border-purple-500 bg-purple-100 text-purple-900' : 'border-amber-300 bg-white hover:bg-amber-50'}`}>
+                    <div className="font-semibold">{c.label}{c.months} เดือน</div>
+                    <div>ดาวน์ {formatTHB(c.down)} · {formatTHB(c.monthly)}/ด.</div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="เงินดาวน์ที่ตกลง *"><input type="number" min={0} className="input text-right" value={plan.down} onChange={(e) => plan.setDown(e.target.value)} /></Field>
+            <Field label="จำนวนงวด *"><input type="number" min={1} max={60} className="input text-right" value={plan.months} onChange={(e) => plan.setMonths(e.target.value)} /></Field>
+            <Field label="ค่างวด/เดือน *"><input type="number" min={0} className="input text-right" value={plan.monthly} onChange={(e) => plan.setMonthly(e.target.value)} /></Field>
+          </div>
+          <p className="text-[11px] text-purple-800">มัดจำหักจากเงินดาวน์วันรับเครื่อง (มัดจำรวมต้องไม่เกินดาวน์) · วันขาย POS เติมดาวน์/งวด/ค่างวดนี้ให้อัตโนมัติ</p>
+        </>
+      )}
+    </div>
+  );
 }
 
 // ─── จองเครื่อง (มีเครื่องในร้าน) ──────────────────────────────────────────
@@ -126,6 +244,8 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<DepositMethod>('CASH');
   const [note, setNote] = useState('');
+  const plan = usePlanState();
+  const [lowPriceOk, setLowPriceOk] = useState(false);
 
   const find = useMutation({
     mutationFn: (q: string) => posApi.scan(q),
@@ -139,16 +259,18 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
 
   const error = !device ? 'สแกน/กรอก IMEI ของเครื่องที่จะจอง'
     : !customerName.trim() ? 'กรอกชื่อลูกค้า'
-    : amountError(num(agreed), num(amount));
+    : amountError(num(agreed), num(amount))
+      ?? depositPlanProblem(num(agreed), plan.value, num(amount))
+      ?? suspiciousPriceError(agreed, device.sellPrice, lowPriceOk);
 
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.reserve({
       serialItemId: device!.serialItemId!, customerName: customerName.trim(),
       customerPhone: customerPhone.trim() || undefined, agreedPrice: num(agreed), amount: num(amount), method,
-      note: note.trim() || undefined,
+      note: note.trim() || undefined, installment: plan.value,
     }),
     onSuccess: (d) => {
-      toast.success(`จองเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · คงเหลือ ${formatTHB(d.remaining)}`);
+      toast.success(`จองเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
       onClose();
@@ -179,12 +301,15 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
         <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
-        <Field label="ราคาที่ตกลง *"><input type="number" min={0} className="input text-right" value={agreed} onChange={(e) => setAgreed(e.target.value)} /></Field>
-        <Field label="มัดจำวันนี้ *"><input type="number" min={0} className="input text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <AgreedPriceField value={agreed} onChange={setAgreed} listPrice={device?.sellPrice} confirmed={lowPriceOk} setConfirmed={setLowPriceOk} />
       </div>
+      <SaleTypeFields plan={plan} shopPlans={device?.installmentPlans} />
+      <Field label={plan.on ? 'มัดจำวันนี้ * (หักจากดาวน์)' : 'มัดจำวันนี้ *'}>
+        <input type="number" min={0} className="input text-right" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </Field>
       <Field label="รับมัดจำเป็น"><MethodPicker value={method} onChange={setMethod} /></Field>
       <Field label="หมายเหตุ"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      <MoneySummary agreed={num(agreed)} deposit={num(amount)} />
+      <MoneySummary agreed={num(agreed)} deposit={num(amount)} plan={plan.value} />
       <p className="text-[11px] text-slate-500">เครื่องจะเป็น "จองแล้ว" ทันที — ขายคนอื่น/สั่งผ่านเว็บไม่ได้ จนกว่าจะขายผ่านใบนี้หรือยกเลิก</p>
     </Shell>
   );
@@ -210,6 +335,7 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
   const [expectedDate, setExpectedDate] = useState('');
   const [note, setNote] = useState('');
   const [source, setSource] = useState('');
+  const plan = usePlanState();
 
   useEffect(() => {
     const q = productQuery.trim();
@@ -225,7 +351,8 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
     : !color.trim() ? 'กรอกสี'
     : !storage.trim() ? 'กรอกความจุ'
     : (orderImeiLess ? null : imeiProblem(imei))
-    ?? (!customerName.trim() ? 'กรอกชื่อลูกค้า' : amountError(num(agreed), num(amount)));
+    ?? (!customerName.trim() ? 'กรอกชื่อลูกค้า'
+      : amountError(num(agreed), num(amount)) ?? depositPlanProblem(num(agreed), plan.value, num(amount)));
 
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.order({
@@ -236,9 +363,10 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
       expectedDate: expectedDate || undefined, note: note.trim() || undefined,
       branchId: useBranchStore.getState().activeBranchId ?? undefined,
       source: source.trim() || undefined,
+      installment: plan.value,
     }),
     onSuccess: (d) => {
-      toast.success(`รับมัดจำสั่งเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · คงเหลือ ${formatTHB(d.remaining)}`);
+      toast.success(`รับมัดจำสั่งเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
       onClose();
@@ -300,16 +428,21 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
         <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
-        <Field label="ราคาที่ตกลง *"><input type="number" min={0} className="input text-right" value={agreed} onChange={(e) => setAgreed(e.target.value)} /></Field>
-        <Field label="มัดจำวันนี้ *"><input type="number" min={0} className="input text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="ราคาเต็มที่ตกลง (ทั้งเครื่อง) *" hint="ไม่ใช่เงินดาวน์">
+          <input type="number" min={0} className="input text-right" value={agreed} onChange={(e) => setAgreed(e.target.value)} />
+        </Field>
+        <Field label={plan.on ? 'มัดจำวันนี้ * (หักจากดาวน์)' : 'มัดจำวันนี้ *'}>
+          <input type="number" min={0} className="input text-right" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
         <Field label="คาดว่าเครื่องถึง"><input type="date" className="input" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} /></Field>
       </div>
+      <SaleTypeFields plan={plan} />
       <Field label="แหล่งที่มา (เครื่องมาจากไหน)" hint="ไม่บังคับ · ชื่อที่พิมพ์ใหม่ ระบบจำไว้ให้เลือกครั้งหน้า">
         <SourceInput value={source} onChange={setSource} />
       </Field>
       <Field label="รับมัดจำเป็น"><MethodPicker value={method} onChange={setMethod} /></Field>
       <Field label="หมายเหตุ"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      <MoneySummary agreed={num(agreed)} deposit={num(amount)} />
+      <MoneySummary agreed={num(agreed)} deposit={num(amount)} plan={plan.value} />
     </Shell>
   );
 }
@@ -393,7 +526,7 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
       note: note.trim() || undefined,
     }),
     onSuccess: (d) => {
-      toast.success(`รับเครื่องเข้าสต็อกแล้ว (${d.stockCode ?? d.imei ?? ''}) — กันไว้ให้ ${d.customerName} · คงเหลือ ${formatTHB(d.remaining)}`);
+      toast.success(`รับเครื่องเข้าสต็อกแล้ว (${d.stockCode ?? d.imei ?? ''}) — กันไว้ให้ ${d.customerName} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
       onClose();
@@ -412,7 +545,7 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
            </>}>
       <div className="rounded-lg bg-slate-50 p-3 text-sm">
         <div className="font-semibold">{deposit.productName}</div>
-        <div className="text-xs text-slate-600">ลูกค้า {deposit.customerName} · ราคาตกลง {formatTHB(deposit.agreedPrice)} · มัดจำ {formatTHB(deposit.balance)} · คงเหลือ {formatTHB(deposit.remaining)}</div>
+        <div className="text-xs text-slate-600">ลูกค้า {deposit.customerName} · ราคาเต็ม {formatTHB(deposit.agreedPrice)} · มัดจำ {formatTHB(deposit.balance)} · วันรับเครื่องจ่าย {formatTHB(deposit.dueAtSale)}</div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label={imeiLess ? 'IMEI (iPad ไม่มี)' : 'IMEI *'}>
@@ -517,10 +650,12 @@ export function DepositPaymentModal({ deposit, onClose, onDone }: { deposit: Dev
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<DepositMethod>('CASH');
   const value = num(amount);
-  const error = !(value > 0) ? 'กรอกยอดรับเพิ่ม' : value > deposit.remaining ? 'เกินยอดคงเหลือ' : null;
+  // FIX-239: ลูกค้าผ่อน รับมัดจำได้ไม่เกินดาวน์ (dueAtSale = ดาวน์ − มัดจำ) · สด = ราคาที่เหลือ
+  const error = !(value > 0) ? 'กรอกยอดรับเพิ่ม'
+    : value > deposit.dueAtSale ? (deposit.installmentMonths != null ? 'เกินเงินดาวน์ที่ตกลง' : 'เกินยอดคงเหลือ') : null;
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.addPayment(deposit.id, value, method),
-    onSuccess: (d) => { toast.success(`รับเพิ่มแล้ว · มัดจำรวม ${formatTHB(d.balance)} · คงเหลือ ${formatTHB(d.remaining)}`); invalidate(); onDone?.(d); onClose(); },
+    onSuccess: (d) => { toast.success(`รับเพิ่มแล้ว · มัดจำรวม ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); onDone?.(d); onClose(); },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
   return (
@@ -529,7 +664,11 @@ export function DepositPaymentModal({ deposit, onClose, onDone }: { deposit: Dev
              <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
              <button className="btn-primary" disabled={!!error || save.isPending} title={error ?? undefined} onClick={() => save.mutate()}>บันทึกรับเงิน</button>
            </>}>
-      <div className="text-sm text-slate-600">มัดจำแล้ว {formatTHB(deposit.balance)} · คงเหลือ {formatTHB(deposit.remaining)}</div>
+      <div className="text-sm text-slate-600">
+        มัดจำแล้ว {formatTHB(deposit.balance)} · {deposit.installmentMonths != null
+          ? `ผ่อน — รับได้อีกไม่เกิน ${formatTHB(deposit.dueAtSale)} (ดาวน์ ${formatTHB(deposit.installmentDown ?? 0)})`
+          : `คงเหลือ ${formatTHB(deposit.remaining)}`}
+      </div>
       <Field label="ยอดรับเพิ่ม"><input type="number" min={0} autoFocus className="input text-right" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
       <Field label="รับเป็น"><MethodPicker value={method} onChange={setMethod} /></Field>
     </Shell>
@@ -629,18 +768,23 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
   const [serialNumber, setSerialNumber] = useState(deposit.serialNumber ?? '');
   const [expectedDate, setExpectedDate] = useState(deposit.expectedDate ?? '');
   const [source, setSource] = useState(deposit.sourceName ?? '');
+  const plan = usePlanState(deposit);
+  const [lowPriceOk, setLowPriceOk] = useState(false);
 
   const agreedNum = num(agreed);
   const error = !customerName.trim() ? 'กรอกชื่อลูกค้า'
-    : !(agreedNum > 0) ? 'กรอกราคาที่ตกลง'
+    : !(agreedNum > 0) ? 'กรอกราคาเต็มที่ตกลง'
     : agreedNum < deposit.balance ? `ราคาตกลงต่ำกว่ามัดจำที่รับไว้ (${formatTHB(deposit.balance)})`
-    : specEditable && (!color.trim() || !storage.trim()) ? 'กรอกสีและความจุ'
-    : specEditable ? imeiProblem(imei) : null;
+    : depositPlanProblem(agreedNum, plan.value, deposit.balance)
+      ?? suspiciousPriceError(agreed, deposit.listPrice, lowPriceOk)
+      ?? (specEditable && (!color.trim() || !storage.trim()) ? 'กรอกสีและความจุ'
+        : specEditable ? imeiProblem(imei) : null);
 
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.update(deposit.id, {
       customerName: customerName.trim(), customerPhone: customerPhone.trim() || undefined,
       agreedPrice: agreedNum, note: note.trim() || undefined,
+      installment: plan.value,
       ...(specEditable ? {
         color: color.trim(), storage: storage.trim(), condition,
         imei: imei || undefined, serialNumber: serialNumber.trim() || undefined,
@@ -648,7 +792,7 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
       } : {}),
       ...(isOrder ? { source: source.trim() || undefined } : {}),
     }),
-    onSuccess: (d) => { toast.success(`บันทึก ${d.depositNo} แล้ว · คงเหลือ ${formatTHB(d.remaining)}`); invalidate(); onClose(); },
+    onSuccess: (d) => { toast.success(`บันทึก ${d.depositNo} แล้ว · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); onClose(); },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
@@ -662,13 +806,14 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
         <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
-        <Field label="ราคาที่ตกลง *" hint={`มัดจำที่รับไว้ ${formatTHB(deposit.balance)}`}>
-          <input type="number" min={0} className="input text-right" value={agreed} onChange={(e) => setAgreed(e.target.value)} />
-        </Field>
+        <AgreedPriceField value={agreed} onChange={setAgreed} listPrice={deposit.listPrice}
+                          confirmed={lowPriceOk} setConfirmed={setLowPriceOk}
+                          hint={`ไม่ใช่เงินดาวน์ · มัดจำที่รับไว้ ${formatTHB(deposit.balance)}`} />
         {specEditable && (
           <Field label="คาดว่าเครื่องถึง"><input type="date" className="input" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} /></Field>
         )}
       </div>
+      <SaleTypeFields plan={plan} />
       {specEditable && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -696,7 +841,7 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
       )}
       {isOrder && <Field label="แหล่งที่มา (ไม่บังคับ)"><SourceInput value={source} onChange={setSource} /></Field>}
       <Field label="หมายเหตุ"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      <MoneySummary agreed={agreedNum} deposit={deposit.balance} />
+      <MoneySummary agreed={agreedNum} deposit={deposit.balance} plan={plan.value} depositLabel="มัดจำที่รับไว้" />
     </Shell>
   );
 }

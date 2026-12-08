@@ -1,5 +1,5 @@
 import { formatDateTime, formatTHB } from '@/lib/format';
-import { depositForfeited, depositPaymentText, depositSlipTitle } from '@/lib/escpos/depositEscpos';
+import { depositForfeited, depositPaymentText, depositSlipTitle, dueAtSaleLabel } from '@/lib/escpos/depositEscpos';
 import type { DeviceDeposit } from '@/types/api';
 
 /**
@@ -29,7 +29,13 @@ export function DepositPrintView({ deposit: d, shopName = 'DDMobile' }: { deposi
         <div className="font-semibold">{d.productName}</div>
         {spec && <div>{spec}</div>}
         {d.imei ? <div>IMEI: {d.imei}</div> : d.serialNumber ? <div>SN: {d.serialNumber}</div> : null}
-        <div className="mt-1 flex justify-between"><span>ราคาที่ตกลง:</span><span>{formatTHB(d.agreedPrice)}</span></div>
+        <div className="mt-1 flex justify-between"><span>ราคาเต็มที่ตกลง:</span><span>{formatTHB(d.agreedPrice)}</span></div>
+        {d.installmentMonths != null && d.installmentDown != null && (
+          <>
+            <div className="flex justify-between"><span>เงินดาวน์ที่ตกลง:</span><span>{formatTHB(d.installmentDown)}</span></div>
+            {d.installmentMonthly != null && <div>ผ่อน {d.installmentMonths} งวด × {formatTHB(d.installmentMonthly)}/เดือน</div>}
+          </>
+        )}
       </div>
       <hr className="my-3 border-dashed border-slate-400" />
       <div className="space-y-0.5 text-sm">
@@ -55,8 +61,8 @@ export function DepositPrintView({ deposit: d, shopName = 'DDMobile' }: { deposi
         <div className="space-y-0.5 text-sm">
           <div className="flex justify-between text-base"><strong>มัดจำรวม:</strong><strong>{formatTHB(d.balance)}</strong></div>
           <div className="flex justify-between">
-            <span>{d.status === 'COMPLETED' ? 'หักในบิลขาย:' : 'คงเหลือชำระวันรับเครื่อง:'}</span>
-            <span>{formatTHB(d.status === 'COMPLETED' ? (d.appliedAmount ?? d.balance) : d.remaining)}</span>
+            <span>{d.status === 'COMPLETED' ? 'หักในบิลขาย:' : dueAtSaleLabel(d)}</span>
+            <span>{formatTHB(d.status === 'COMPLETED' ? (d.appliedAmount ?? d.balance) : d.dueAtSale)}</span>
           </div>
           {d.billNo && <div>บิลขาย: {d.billNo}</div>}
           {d.note && <div>หมายเหตุ: {d.note}</div>}

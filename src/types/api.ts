@@ -1692,6 +1692,14 @@ export interface DeviceDeposit {
   balance: number;
   /** ยอดคงเหลือที่ลูกค้าต้องจ่าย = ราคาตกลง − balance */
   remaining: number;
+  /** FIX-239: ที่ลูกค้าต้องจ่ายวันรับเครื่อง — ผ่อน = ดาวน์ − มัดจำ · สด = remaining */
+  dueAtSale: number;
+  /** FIX-239: ราคาขายของเครื่องตอนนี้ (null = ยังไม่มีเครื่องจริง) — ไว้เทียบกับราคาตกลง */
+  listPrice: number | null;
+  /** FIX-239: ลูกค้าจะผ่อน — null ทั้ง 3 ช่อง = ซื้อสด */
+  installmentDown: number | null;
+  installmentMonths: number | null;
+  installmentMonthly: number | null;
   expectedDate: string | null;
   /** แหล่งที่มาของเครื่องที่สั่ง (มัดจำสั่งเครื่อง) — FIX-215 */
   sourceName: string | null;
@@ -1709,6 +1717,13 @@ export interface DeviceDeposit {
 
 export type DepositMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'QR';
 
+/** แผนผ่อนที่ตกลงตอนจอง (FIX-239) — ราคาที่ตกลง = ราคาเต็มเสมอ · มัดจำรวมไม่เกินดาวน์ */
+export interface DepositInstallmentPlan {
+  down: number;
+  months: number;
+  monthly: number;
+}
+
 export interface ReserveDeviceRequest {
   serialItemId: string;
   customerName: string;
@@ -1717,6 +1732,8 @@ export interface ReserveDeviceRequest {
   amount: number;
   method: DepositMethod;
   note?: string;
+  /** null/undefined = ซื้อสด (FIX-239) */
+  installment?: DepositInstallmentPlan | null;
 }
 
 export interface OrderDeviceRequest {
@@ -1736,6 +1753,7 @@ export interface OrderDeviceRequest {
   branchId?: string;
   /** แหล่งที่มา — ไม่บังคับ · ชื่อใหม่ถูกจำเข้ารายการให้อัตโนมัติ (FIX-215) */
   source?: string;
+  installment?: DepositInstallmentPlan | null;
 }
 
 /** แก้ใบมัดจำ/จอง (FIX-215) — สเปก/IMEI/วันที่/แหล่งที่มา มีผลเฉพาะมัดจำสั่งเครื่องที่รอเครื่องถึง */
@@ -1751,6 +1769,8 @@ export interface UpdateDepositRequest {
   serialNumber?: string;
   expectedDate?: string;
   source?: string;
+  /** ส่ง null = เปลี่ยนเป็นซื้อสด (FIX-239) */
+  installment?: DepositInstallmentPlan | null;
 }
 
 /**

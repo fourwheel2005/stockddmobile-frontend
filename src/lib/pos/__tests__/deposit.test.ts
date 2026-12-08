@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { depositDue, depositRemaining } from '../deposit';
+import {
+  agreedPriceCheck, depositDue, depositPlanProblem, depositRemaining, installmentPresetFromDeposit, reservationNoFromError,
+} from '../deposit';
 import { reconcileDrawer } from '@/lib/cash/drawerReconciliation';
 import { receiptDueBeforeDeposit, type ReceiptData } from '@/lib/escpos/ddmobileReceipt';
 import type { CashMovementLine } from '@/types/api';
@@ -73,5 +75,61 @@ describe('receipt amount paid today after the deposit (FIX-214)', () => {
 
   it('trade-in bill: before deposit = trade-in difference', () => {
     expect(receiptDueBeforeDeposit({ ...base, tradeInValue: 10000, tradeInDifferenceAmount: 20000 })).toBe(20000);
+  });
+});
+
+// ─── FIX-239: ลูกค้าผ่อน — แยก "ราคาเต็ม" กับ "ดาวน์" ─────────────────────────────
+// เคสจริง DP-20261204-79A2AC: เครื่อง 38,900 แต่กรอกราคาตกลง 12,900 (= ดาวน์)
+
+describe('depositPlanProblem (FIX-239) — กติกาเดียวกับ backend', () => {
+  it('a cash reservation has no plan rules', () => {
+    expect(depositPlanProblem(38900, null, 1000)).toBeNull();
+  });
+
+  it('the down typed as the full price is rejected with a clear reason', () => {
+    expect(depositPlanProblem(12900, { down: 12900, months: 18, monthly: 2590 }, 1000))
+      .toMatch(/ต้องน้อยกว่าราคาเต็ม/);
+  });
+
+  it('the deposit cannot exceed the down', () => {
+    expect(depositPlanProblem(38900, { down: 12900, months: 18, monthly: 2590 }, 13000)).toMatch(/เกินเงินดาวน์/);
+    expect(depositPlanProblem(38900, { down: 12900, months: 18, monthly: 2590 }, 12900)).toBeNull();
+  });
+
+  it('needs months 1-60 and a monthly amount', () => {
+    expect(depositPlanProblem(38900, { down: 12900, months: 0, monthly: 2590 }, 0)).toMatch(/จำนวนงวด/);
+    expect(depositPlanProblem(38900, { down: 12900, months: 18, monthly: 0 }, 0)).toMatch(/ค่างวด/);
+    expect(depositPlanProblem(38900, { down: NaN, months: 18, monthly: 2590 }, 0)).toMatch(/ดาวน์/);
+  });
+});
+
+describe('agreedPriceCheck (FIX-239)', () => {
+  it('flags a price far below the device price as suspicious (likely the down payment)', () => {
+    expect(agreedPriceCheck(12900, 38900)).toEqual({ below: 26000, suspicious: true });
+  });
+  it('a small discount is shown but not suspicious', () => {
+    expect(agreedPriceCheck(38000, 38900)).toEqual({ below: 900, suspicious: false });
+  });
+  it('no warning at or above the device price, or when the device price is unknown', () => {
+    expect(agreedPriceCheck(38900, 38900)).toBeNull();
+    expect(agreedPriceCheck(12900, null)).toBeNull();
+  });
+});
+
+describe('reservationNoFromError (FIX-239)', () => {
+  it('reads the reservation number from the POS scan error', () => {
+    expect(reservationNoFromError('เครื่องนี้ถูกจองไว้แล้ว (ใบ DP-20261204-79A2AC) — ขายผ่านปุ่ม "รายการจอง/มัดจำ"'))
+      .toBe('DP-20261204-79A2AC');
+    expect(reservationNoFromError('เครื่องนี้ขายไปแล้ว')).toBeNull();
+  });
+});
+
+describe('installmentPresetFromDeposit (FIX-239)', () => {
+  it('an installment reservation presets the POS installment fields', () => {
+    expect(installmentPresetFromDeposit({ installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590 }))
+      .toEqual({ down: 12900, months: 18, monthly: 2590 });
+  });
+  it('a cash reservation presets nothing', () => {
+    expect(installmentPresetFromDeposit({ installmentDown: null, installmentMonths: null, installmentMonthly: null })).toBeNull();
   });
 });

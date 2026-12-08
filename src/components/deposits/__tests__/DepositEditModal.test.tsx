@@ -10,7 +10,8 @@ const base: DeviceDeposit = {
   branchName: 'สาขาหลัก', customerName: 'ลูกค้า ข', customerPhone: '0899999999', productId: 'p1', productName: 'iPhone 17',
   variantId: null, sku: null, serialItemId: null, stockCode: null, deviceColor: 'Black', deviceStorage: '256GB',
   condition: 'NEW', imei: null, serialNumber: null, agreedPrice: 32900, paidTotal: 3000, refundedTotal: 0,
-  balance: 3000, remaining: 29900, expectedDate: null, sourceName: 'ร้านเฮีย', note: null, createdBy: 'staff1',
+  balance: 3000, remaining: 29900, dueAtSale: 29900, listPrice: null,
+  installmentDown: null, installmentMonths: null, installmentMonthly: null, expectedDate: null, sourceName: 'ร้านเฮีย', note: null, createdBy: 'staff1',
   createdAt: '2026-11-07T01:00:00Z', arrivedAt: null, completedAt: null, cancelledAt: null, cancelReason: null,
   billNo: null, appliedAmount: null, payments: [],
 };
@@ -85,3 +86,38 @@ describe('เครื่องถึงแล้ว = ช่องชุดเ�
   });
 });
 
+
+describe('ลูกค้าผ่อน: ราคาเต็ม ≠ ดาวน์ (FIX-239)', () => {
+  const wrong: DeviceDeposit = {
+    ...base, kind: 'RESERVE', status: 'READY', sourceName: null, productName: 'iPhone 17 Pro Max',
+    agreedPrice: 12900, listPrice: 38900, paidTotal: 12900, balance: 12900, remaining: 0, dueAtSale: 0,
+  };
+
+  it('the real wrong reservation (price = down) is flagged and needs confirmation to keep', () => {
+    const html = render(<DepositEditModal deposit={wrong} onClose={() => {}} />);
+    expect(html).toContain('ราคาเต็มที่ตกลง (ราคาขายทั้งเครื่อง)');
+    expect(html).toContain('ต่ำกว่าราคาเครื่อง (฿38,900.00) อยู่ ฿26,000.00');
+    expect(html).toContain('ไม่ใช่เงินดาวน์');
+    expect(html).toContain('type="checkbox"');
+  });
+
+  it('an installment reservation shows full price, down, deposit off the down, and the plan', () => {
+    const html = render(<DepositEditModal deposit={{
+      ...wrong, agreedPrice: 38900, installmentDown: 12900, installmentMonths: 18, installmentMonthly: 2590,
+    }} onClose={() => {}} />);
+    expect(html).toContain('เงินดาวน์ที่ตกลง');
+    expect(html).toContain('value="12900"');
+    expect(html).toContain('value="18"');
+    expect(html).toContain('value="2590"');
+    expect(html).toContain('ดาวน์คงเหลือ ลูกค้าจ่ายวันรับเครื่อง');
+    expect(html).toContain('18 งวด × ฿2,590.00/เดือน');
+    expect(html).not.toContain('type="checkbox"');                    // ราคาเต็มถูกแล้ว ไม่ต้องยืนยัน
+  });
+
+  it('the new-order form asks how the customer will pay', () => {
+    const html = render(<OrderDeviceModal onClose={() => {}} />);
+    expect(html).toContain('ลูกค้าจะซื้อแบบ');
+    expect(html).toContain('ซื้อสด / โอน');
+    expect(html).toContain('ผ่อน');
+  });
+});

@@ -57,7 +57,7 @@ import { OrderDeviceModal, ReserveDeviceModal } from '@/components/deposits/Depo
 import { ReturnItemsModal, type ReturnItemsResult } from '@/components/sales/ReturnItemsModal';
 import { ExchangeBillPicker } from '@/components/sales/ExchangeBillPicker';
 import { useDepositPrinter } from '@/hooks/useDepositPrinter';
-import { depositDue } from '@/lib/pos/deposit';
+import { depositDue, installmentPresetFromDeposit, reservationNoFromError } from '@/lib/pos/deposit';
 
 const SHIPPING_PARTNER_OPTIONS: { value: ShippingPartner; label: string }[] = [
   { value: 'ICE',        label: 'น้ำแข็ง' },
@@ -341,6 +341,10 @@ export function PosTerminalPage() {
       // error อื่น (500/network/สิทธิ์) ต้อง toast จริง — เดิม fallback กลืน error ทุกชนิด
       // ทำให้สแกนพลาดแล้วการ์ดเด้งเหมือนสำเร็จ แต่ของไม่เข้าตะกร้า (FIX-110)
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      // FIX-239: เครื่องที่ลูกค้าจองไว้ → เสนอขายจากใบจองเลย (หักมัดจำ) แทนให้พนักงานหาทางเลี่ยงเอง
+      // (เคสจริง: สแกนเครื่องที่จองไม่ได้ → หยิบเครื่องอื่นมาทำบิล มัดจำไม่ถูกหัก)
+      const reservedNo = status === 409 ? reservationNoFromError(extractErrorMessage(e)) : null;
+      if (reservedNo && await offerReservedSale(reservedNo)) return;
       if (status === 409) {
         try {
           const found = await inventoryApi.lookupSerial(q);
@@ -435,10 +439,38 @@ export function PosTerminalPage() {
         setWalkInName(deposit.customerName);
         setWalkInPhone(deposit.customerPhone ?? '');
       }
-      toast.success(`ขายใบ ${deposit.depositNo} · มัดจำแล้ว ${formatTHB(deposit.balance)} · คงเหลือ ${formatTHB(deposit.remaining)}`,
-        { duration: 5000 });
+      // FIX-239: ใบจองแบบผ่อน → ตั้งบิลผ่อนตามที่ตกลง (ราคาเต็มในตะกร้า · ดาวน์/งวด/ค่างวดของใบ · มัดจำหักจากดาวน์)
+      const plan = installmentPresetFromDeposit(deposit);
+      if (plan) {
+        setPaymentMethod('INSTALLMENT');
+        setInstallmentMonths(plan.months);
+        setDownAmount(plan.down);
+        setInstallmentMonthlyTouched(true);
+        setInstallmentMonthly(plan.monthly);
+      }
+      toast.success(plan
+        ? `ขายใบ ${deposit.depositNo} แบบผ่อน · ดาวน์ ${formatTHB(plan.down)} − มัดจำ ${formatTHB(deposit.balance)} = จ่ายวันนี้ ${formatTHB(deposit.dueAtSale)} · ${plan.months} งวด × ${formatTHB(plan.monthly)}`
+        : `ขายใบ ${deposit.depositNo} · มัดจำแล้ว ${formatTHB(deposit.balance)} · คงเหลือ ${formatTHB(deposit.remaining)}`,
+        { duration: 6000 });
     } catch (e) {
       toast.error(extractErrorMessage(e));
+    }
+  }
+
+  /** สแกนเจอเครื่องที่ถูกจอง → ถามแล้วโหลดใบจองนั้นเข้าตะกร้า · false = ไม่พบใบ/พนักงานไม่เอา */
+  async function offerReservedSale(depositNo: string): Promise<boolean> {
+    try {
+      const open = await deviceDepositsApi.list('OPEN');
+      const d = open.find((x) => x.depositNo === depositNo && x.status === 'READY');
+      if (!d) return false;
+      const ok = confirm(`เครื่องนี้ลูกค้าจองไว้: ใบ ${d.depositNo} · ${d.customerName}`
+        + ` · มัดจำแล้ว ${formatTHB(d.balance)}\n\nขายจากใบจองนี้เลยไหม? (ระบบหักมัดจำให้อัตโนมัติ`
+        + `${d.installmentMonths != null ? ' และตั้งบิลผ่อนตามที่ตกลง' : ''})`);
+      if (!ok) return false;
+      await loadDeposit(d.id);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1538,7 +1570,9 @@ export function PosTerminalPage() {
             <div>
               <span className="font-semibold text-sky-900">ขายใบ{activeDeposit.kind === 'ORDER' ? 'มัดจำสั่งเครื่อง' : 'จองเครื่อง'} {activeDeposit.depositNo}</span>
               <span className="text-sky-800"> · {activeDeposit.customerName} · มัดจำแล้ว <strong>{formatTHB(depositCredit)}</strong>
-                {' '}(ราคาตกลง {formatTHB(activeDeposit.agreedPrice)})</span>
+                {' '}(ราคาเต็ม {formatTHB(activeDeposit.agreedPrice)}
+                {activeDeposit.installmentMonths != null && <> · ตกลงผ่อน ดาวน์ {formatTHB(activeDeposit.installmentDown ?? 0)}
+                  {' '}· {activeDeposit.installmentMonths} งวด × {formatTHB(activeDeposit.installmentMonthly ?? 0)}</>})</span>
             </div>
             <button type="button" className="text-xs font-semibold text-rose-700 hover:underline" onClick={clearDeposit}>
               ยกเลิกการขายใบนี้

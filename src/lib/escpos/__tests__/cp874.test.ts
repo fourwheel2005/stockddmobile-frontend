@@ -80,3 +80,20 @@ describe('thaiDisplayWidth', () => {
     expect(thaiDisplayWidth('iPhone ก่า')).toBe(9); // 6 + space + 2
   });
 });
+
+describe('punctuation the printer cannot show (FIX-239)', () => {
+  // ใบเสร็จจริงพิมพ์ "พิมพ์ซ้ำ ? DUPLICATE" และ "White ? 128GB ? มือ 2" เพราะ — กับ · ไม่มีใน PC874
+  it('prints dashes, dots and the times sign as plain ASCII instead of ?', () => {
+    const ascii = (s: string) => Array.from(encodeCp874(s)).map((b) => String.fromCharCode(b)).join('');
+    expect(ascii('White · 128GB')).toBe('White - 128GB');
+    expect(ascii(' — DUPLICATE ')).toBe(' - DUPLICATE ');
+    expect(ascii('a–b−c')).toBe('a-b-c');
+    expect(ascii('18 × 2,590')).toBe('18 x 2,590');
+    expect(ascii('• “ok” ‘x’')).toBe('* "ok" \'x\'');
+    expect(encodeCp874('·—×')).not.toContain(0x3f);
+  });
+
+  it('keeps one printed column per character so justify padding stays right', () => {
+    expect(encodeCp874('A · B').length).toBe(thaiDisplayWidth('A · B'));
+  });
+});

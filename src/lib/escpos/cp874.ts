@@ -29,12 +29,26 @@ for (let cp = 0x0e3f; cp <= 0x0e5b; cp++) {
 /** Special ASCII passthrough + Euro */
 const ASCII_OVERRIDE: Record<number, number> = {
   0x20ac: 0x80, // € Euro
+  // FIX-239: เครื่องหมายที่ใบเสร็จ/ใบมัดจำใช้ แต่ไม่มีใน PC874 (เดิมพิมพ์ออกมาเป็น '?')
+  // แทนด้วย ASCII 1 ตัวต่อ 1 ตัว — ความกว้างคอลัมน์ (thaiDisplayWidth) ไม่เปลี่ยน
+  0x00a0: 0x20, // no-break space → ' '
+  0x00b7: 0x2d, // · middle dot → '-'
+  0x2022: 0x2a, // • bullet → '*'
+  0x2013: 0x2d, // – en dash → '-'
+  0x2014: 0x2d, // — em dash → '-'
+  0x2212: 0x2d, // − minus → '-'
+  0x00d7: 0x78, // × → 'x'
+  0x2018: 0x27, // ‘ → '
+  0x2019: 0x27, // ’ → '
+  0x201c: 0x22, // “ → "
+  0x201d: 0x22, // ” → "
 };
 
 /**
  * Encode UTF-16 string → Uint8Array ใน CP874.
  * - ASCII (0x00-0x7E) → passthrough
  * - Thai (U+0E01-U+0E5B) → mapped
+ * - เครื่องหมายที่พบบ่อย (· — × ฯลฯ) → ASCII ที่ใกล้เคียง (FIX-239)
  * - อื่นๆ → '?' (0x3F) เพราะ printer ไม่รู้จัก
  *
  * Critical: ต้องเรียก codepage() ของ ESC/POS ก่อน text() ทุกครั้ง
