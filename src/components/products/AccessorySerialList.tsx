@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScanLine, Plus, Trash2, AlertTriangle, Info, Package } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useScanCatcher } from '@/hooks/useScanCatcher';
 
 export interface AccessorySerialRow {
   imei: string;
@@ -27,6 +28,10 @@ export function AccessorySerialList({ items, onChange }: Props) {
   const [scannerMode, setScannerMode] = useState(true);
   const [scanText, setScanText] = useState('');
   const scannerRef = useRef<HTMLInputElement>(null);
+  // แถวว่างที่กด "เพิ่ม Manual" — เดิมถูกซ่อนเพราะยังไม่มี Serial → กดปุ่มแล้วไม่มีช่องให้พิมพ์ (FIX-238)
+  const [manualOpen, setManualOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusBlankRef = useRef(false);
 
   useEffect(() => {
     if (scannerMode) scannerRef.current?.focus();
@@ -75,13 +80,25 @@ export function AccessorySerialList({ items, onChange }: Props) {
     return fresh.length;
   };
 
-  const handleScannerKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
+  const commitScanText = () => {
+    if (!scanText.trim()) return;
     const n = ingestTokens(scanText);
     if (n > 0) toast.success(`เพิ่ม ${n} ชิ้น`, { duration: 800 });
     setScanText('');
   };
+
+  const handleScannerKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    commitScanText();
+  };
+
+  /* FIX-238: ยิงสแกนลงผิดที่ (ช่องทุน / ที่มา / ปุ่ม / ช่อง Serial ที่มีเลขแล้ว) → เดิมเลขหายหรือไปต่อท้ายชิ้นก่อนหน้า
+     ตอนนี้ดักแล้วเพิ่มเป็นชิ้นใหม่ในรายการ */
+  useScanCatcher((code) => {
+    const n = ingestTokens(code);
+    if (n > 0) toast.success(`เพิ่มชิ้นจากการยิงสแกน: ${code}`, { duration: 2500 });
+  });
 
   const handleScannerPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const txt = e.clipboardData.getData('text');
@@ -104,7 +121,18 @@ export function AccessorySerialList({ items, onChange }: Props) {
     }
     onChange(items.filter((_, i) => i !== idx));
   };
-  const addEmptyRow = () => onChange([...items, { ...EMPTY }]);
+  const addEmptyRow = () => {
+    if (!items.some((it) => !it.serialNumber)) onChange([...items, { ...EMPTY }]);
+    setManualOpen(true);
+    focusBlankRef.current = true;
+  };
+  useEffect(() => {
+    if (!focusBlankRef.current) return;
+    focusBlankRef.current = false;
+    const blank = Array.from(listRef.current?.querySelectorAll<HTMLInputElement>('input[data-scan="identity"]') ?? [])
+      .find((input) => !input.value);
+    blank?.focus();
+  });
 
   // ─── Duplicate highlight ─────────────────────────────────────
   const seen: Record<string, number> = {};
@@ -152,6 +180,8 @@ export function AccessorySerialList({ items, onChange }: Props) {
             onChange={(e) => setScanText(e.target.value)}
             onKeyDown={handleScannerKey}
             onPaste={handleScannerPaste}
+            onBlur={commitScanText}   // พิมพ์ค้างแล้วไปกดบันทึกเลย → นับเป็น 1 ชิ้น ไม่หายเงียบ (FIX-238)
+            data-scan="accept"
             placeholder="ยิงบาร์โค้ดที่นี่..."
             className="input font-mono text-base border-emerald-400 focus:border-emerald-500"
           />
@@ -162,7 +192,7 @@ export function AccessorySerialList({ items, onChange }: Props) {
       )}
 
       {/* Compact list */}
-      {validCount === 0 && (
+      {validCount === 0 && !manualOpen && (
         <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
           <ScanLine className="mx-auto h-8 w-8 text-slate-300" />
           <p className="mt-2 text-sm text-slate-500">
@@ -171,8 +201,8 @@ export function AccessorySerialList({ items, onChange }: Props) {
         </div>
       )}
 
-      {items.length > 0 && validCount > 0 && (
-        <div className="rounded-md border border-slate-200 overflow-hidden">
+      {items.length > 0 && (validCount > 0 || manualOpen) && (
+        <div ref={listRef} className="rounded-md border border-slate-200 overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
@@ -183,11 +213,11 @@ export function AccessorySerialList({ items, onChange }: Props) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((it, idx) => {
-                // hide fully-empty trailing row visually
-                if (!it.serialNumber) return null;
+                // แถวว่างโชว์เฉพาะเมื่อกด "เพิ่ม Manual" (ช่องให้พิมพ์เอง)
+                if (!it.serialNumber && !manualOpen) return null;
                 const snDup = isDup(idx, it.serialNumber);
                 return (
-                  <tr key={idx} className="hover:bg-slate-50">
+                  <tr key={idx} data-scan="row" className="hover:bg-slate-50">
                     <td className="px-3 py-1.5 text-xs font-semibold text-slate-500">
                       {idx + 1}
                     </td>
@@ -195,6 +225,7 @@ export function AccessorySerialList({ items, onChange }: Props) {
                       <input
                         className={`input font-mono text-sm ${snDup ? 'border-red-400 bg-red-50' : ''}`}
                         placeholder="ยิง/พิมพ์ Serial หรือ Barcode"
+                        data-scan="identity"
                         value={it.serialNumber}
                         onChange={(e) => updateRow(idx, { serialNumber: e.target.value })}
                       />

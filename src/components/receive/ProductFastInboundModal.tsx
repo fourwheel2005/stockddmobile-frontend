@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, Plus, ScanLine, Save, AlertTriangle, Package, ChevronDown, ChevronRight, BatteryFull, CreditCard, Inbox, Plug } from 'lucide-react';
@@ -24,8 +24,10 @@ import { EMPTY_CHECK, checkRequest, isCheckEmpty, type DeviceCheckForm } from '@
 import type {
   AcquisitionType, ProductDetail, VariantResponse, WizardInitialItem, WizardVariantBlock,
 } from '@/types/api';
-import { ImeiInput } from '@/components/ImeiInput';
+import { IMEI_FULL_TOAST_ID, ImeiInput } from '@/components/ImeiInput';
 import { imeiProblem } from '@/lib/imei';
+import { blankRowNumbers, confirmBlankRowsMessage, hasIdentity, placeScannedCodes } from '@/lib/inboundRows';
+import { useScanCatcher } from '@/hooks/useScanCatcher';
 
 /**
  * ฟอร์มรับเข้า "หนึ่งเดียว" ของสินค้ามือถือ (FIX-112 → FIX-114) — หลายสี/หลายมือ กดบันทึกครั้งเดียว
@@ -163,22 +165,36 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
   const ingestImeis = (raw: string): number => {
     const tokens = raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
     if (tokens.length === 0) return 0;
-    setRows((prev) => {
-      const next = [...prev];
-      const firstEmpty = next.findIndex((r) => !r.imei && !r.serialNumber);
-      const field: 'imei' | 'serialNumber' = imeiLess ? 'serialNumber' : 'imei';
-      let cursor = 0;
-      if (firstEmpty >= 0) next[firstEmpty] = { ...next[firstEmpty], [field]: tokens[cursor++] };
-      for (; cursor < tokens.length; cursor++) {
-        next.push({ ...cloneRow(next[next.length - 1] ?? EMPTY_ROW), [field]: tokens[cursor] });
-      }
-      return next;
-    });
+    setRows((prev) => placeScannedCodes(
+      prev, tokens, imeiLess ? 'serialNumber' : 'imei', (last) => cloneRow(last ?? EMPTY_ROW)));
     return tokens.length;
   };
 
+  /* FIX-238: ยิงสแกนตอนที่ focus ไม่ได้อยู่ในช่องว่าง (ช่อง IMEI ที่มีเลขแล้ว / ปุ่ม / ช่องสี-ราคา-มือ)
+     เดิมเลขหายเงียบ → รับเป็นชุดแล้วเครื่องหาย 1 · ตอนนี้ดึงรหัสนั้นมาเป็นเครื่องแถวใหม่ + แจ้งให้เห็น */
+  useScanCatcher((code) => {
+    ingestImeis(code);
+    toast.dismiss(IMEI_FULL_TOAST_ID);
+    toast.success(`เพิ่มเครื่องจากการยิงสแกน: ${code}`, { duration: 2500 });
+  });
+
+  /* แถวใหม่จากปุ่ม "เพิ่มเครื่องอีกตัว" → ย้าย focus ไปช่อง IMEI/Serial ของแถวนั้นทันที
+     (เดิม focus ค้างบนปุ่ม: ยิงต่อ = เลขหาย + Enter ไปกดปุ่มซ้ำได้แถวว่างเพิ่ม) */
+  const rowsBoxRef = useRef<HTMLDivElement>(null);
+  const focusRowRef = useRef<number | null>(null);
+  const addRow = () => {
+    focusRowRef.current = rows.length;
+    setRows((p) => [...p, cloneRow(p[p.length - 1] ?? EMPTY_ROW)]);
+  };
+  useEffect(() => {
+    const index = focusRowRef.current;
+    if (index == null) return;
+    focusRowRef.current = null;
+    rowsBoxRef.current?.querySelector<HTMLInputElement>(`[data-row-primary="${index}"]`)?.focus();
+  }, [rows.length]);
+
   // ─── สรุปกลุ่ม (สภาพ×สี×ความจุ) + เช็คว่าจับ SKU เดิมได้ไหม ─────────
-  const filled = rows.filter((r) => (r.imei || r.serialNumber).trim());
+  const filled = rows.filter(hasIdentity);
   const groups = useMemo(() => {
     const map = new Map<string, { color: string; storage: string; condition: Cond; count: number; matched: boolean }>();
     for (const r of filled) {
@@ -210,11 +226,21 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
 
   const submit = useMutation({
     mutationFn: async () => {
+      // ยิงค้างในช่องสแกนแต่ยังไม่ได้กด Enter → เลขนั้นยังไม่เป็นเครื่อง ห้ามบันทึกข้ามไป (FIX-238)
+      if (scanText.trim()) {
+        scannerRef.current?.focus();
+        throw new Error(`ช่องยิงสแกนยังมีเลขค้าง (${scanText.trim()}) — กด Enter เพื่อเพิ่มเป็นเครื่อง หรือลบออกก่อนบันทึก`);
+      }
       if (filled.length === 0) throw new Error(imeiLess ? 'ใส่ Serial อย่างน้อย 1 เครื่อง (iPad ไม่มี IMEI)' : 'ใส่อย่างน้อย 1 เครื่อง (IMEI หรือ Serial)');
+      // แถวที่ไม่มี IMEI/Serial เดิมถูกทิ้งเงียบๆ → ต้องยืนยันก่อน พร้อมบอกจำนวนที่จะได้จริง (FIX-238)
+      const blankRows = blankRowNumbers(rows);
+      if (blankRows.length > 0 && !confirm(confirmBlankRowsMessage(blankRows, filled.length))) {
+        throw new Error(`แถวที่ ${blankRows.join(', ')} ยังไม่มี IMEI/Serial — ใส่ให้ครบ หรือกดปุ่มกากบาทลบแถวนั้น`);
+      }
       // สี+ความจุจำเป็นทุกเครื่อง — ไม่งั้นจับ SKU ไม่ได้ (จะไปสร้าง SKU no-spec)
-      const missing = filled
-        .map((r, i) => ({ r, i }))
-        .filter(({ r }) => !r.color.trim() || !r.storage.trim());
+      const missing = rows
+        .map((r, i) => ({ r, i }))   // i = ลำดับแถวบนจอ (ไม่ใช่ลำดับหลังตัดแถวว่าง)
+        .filter(({ r }) => hasIdentity(r) && (!r.color.trim() || !r.storage.trim()));
       if (missing.length > 0) {
         throw new Error(`เครื่องที่ ${missing.map(({ i }) => i + 1).join(', ')} ยังไม่มีสี/ความจุ — ใส่ให้ครบทุกแถว`);
       }
@@ -228,7 +254,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
       // IMEI/Serial ซ้ำกันเองในฟอร์ม → แจ้งก่อนส่ง (backend ก็เช็กซ้ำอีกชั้น)
       const dupCheck = new Set<string>();
       for (const r of filled) {
-        const key = (r.imei || r.serialNumber).trim();
+        const key = (r.imei.trim() || r.serialNumber.trim());
         if (!dupCheck.add(key)) throw new Error(`IMEI/Serial ซ้ำในฟอร์ม: ${key}`);
       }
       // สี/ความจุที่ไม่ตรง SKU เดิมเลย → ยืนยันก่อน (กันพิมพ์ผิดสร้าง SKU ขยะ)
@@ -422,7 +448,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
           </div>
 
           {/* รายการเครื่อง */}
-          <div className="space-y-2">
+          <div ref={rowsBoxRef} className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-medium">รายการเครื่อง ({imeiLess ? 'Serial — iPad ไม่มี IMEI' : 'IMEI/Serial'})</label>
               <button
@@ -430,13 +456,14 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
                 onClick={() => { setScannerMode((v) => !v); setTimeout(() => scannerRef.current?.focus(), 0); }}
                 className={`btn text-xs ${scannerMode ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'btn-secondary'}`}>
                 <ScanLine className="h-3.5 w-3.5" />
-                {scannerMode ? `โหมดสแกน · ${rows.length} เครื่อง` : 'โหมดยิงสแกน'}
+                {scannerMode ? `โหมดสแกน · ${filled.length} เครื่อง` : 'โหมดยิงสแกน'}
               </button>
             </div>
             {scannerMode && (
               <input
                 ref={scannerRef}
                 type="text"
+                data-scan="accept"
                 value={scanText}
                 onChange={(e) => setScanText(e.target.value)}
                 onKeyDown={(e) => {
@@ -462,7 +489,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
             {rows.map((r, idx) => {
               const isSecond = r.condition === 'SECOND_HAND';
               return (
-                <div key={idx} className="space-y-1.5 rounded border border-slate-100 bg-slate-50 p-2">
+                <div key={idx} data-scan="row" className="space-y-1.5 rounded border border-slate-100 bg-slate-50 p-2">
                   <div className="grid grid-cols-12 gap-2">
                     <span className="col-span-1 self-center text-xs font-semibold text-slate-500">{idx + 1}.</span>
                     <div className="col-span-5">
@@ -471,6 +498,8 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
                         placeholder={imeiLess ? 'iPad ไม่มี IMEI' : 'IMEI'}
                         disabled={imeiLess}
                         title={imeiLess ? 'iPad ไม่มี IMEI — ใช้ Serial แทน' : undefined}
+                        data-scan="identity"
+                        data-row-primary={imeiLess ? undefined : idx}
                         value={r.imei}
                         onChange={(imei) => patchRow(idx, { imei })}
                       />
@@ -478,6 +507,8 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
                     <input
                       className={`input col-span-4 font-mono text-sm ${imeiLess ? 'border-emerald-400' : ''}`}
                       placeholder={imeiLess ? 'Serial *' : 'Serial (เว้น=ใช้ IMEI)'}
+                      data-scan="identity"
+                      data-row-primary={imeiLess ? idx : undefined}
                       value={r.serialNumber}
                       onChange={(ev) => patchRow(idx, { serialNumber: ev.target.value })}
                     />
@@ -631,7 +662,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
             <datalist id="pfi-warranty">{WARRANTY_OPTIONS.map((w) => <option key={w} value={w} />)}</datalist>
             <button
               type="button"
-              onClick={() => setRows((p) => [...p, cloneRow(p[p.length - 1] ?? EMPTY_ROW)])}
+              onClick={addRow}
               className="flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 px-3 py-2.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100">
               <Plus className="h-5 w-5" /> เพิ่มเครื่องอีกตัว <span className="text-xs font-normal">(คัดลอก สี/ความจุ/มือ จากตัวบน)</span>
             </button>
@@ -691,7 +722,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
             <button onClick={onClose} className="btn-secondary">ยกเลิก</button>
             <button onClick={() => submit.mutate()} disabled={submit.isPending} className="btn-primary">
               <Save className="h-4 w-4" />
-              {submit.isPending ? 'กำลังบันทึก...' : 'บันทึก + รับเข้า (ครั้งเดียว)'}
+              {submit.isPending ? 'กำลังบันทึก...' : `บันทึก + รับเข้า ${filled.length} เครื่อง`}
             </button>
           </div>
         </div>

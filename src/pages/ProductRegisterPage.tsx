@@ -18,9 +18,11 @@ import { formatTHB } from '@/lib/format';
 import { ACQ_INFO, ACQ_ORDER } from '@/lib/acquisition';
 import { shopToday } from '@/lib/datetime';
 import { isImeiLessName } from '@/lib/productKind';
-import type { AcquisitionType, ProductWizardRequest } from '@/types/api';
+import type { AcquisitionType, ProductSummary, ProductWizardRequest } from '@/types/api';
 import { AccessorySerialList } from '@/components/products/AccessorySerialList';
-import { ImeiCount, imeiBorder } from '@/components/ImeiInput';
+import { ImeiCount, imeiBorder, IMEI_FULL_TOAST_ID, warnIfImeiFull } from '@/components/ImeiInput';
+import { blankRowNumbers, confirmBlankRowsMessage, hasIdentity } from '@/lib/inboundRows';
+import { useScanCatcher } from '@/hooks/useScanCatcher';
 import { cleanImei, imeiProblem } from '@/lib/imei';
 import { MultiImageUpload, ImageEditor } from '@/components/MultiImageUpload';
 import { InstallmentPlansEditor } from '@/components/products/InstallmentPlansEditor';
@@ -478,7 +480,9 @@ export function ProductRegisterPage() {
   const existingProduct = useMemo(() => {
     const n = (name || '').trim().toLowerCase();
     if (!n) return null;
-    return (productPage?.content ?? []).find((p) => p.name?.trim().toLowerCase() === n) ?? null;
+    // เฉพาะรุ่นที่ยังเปิดใช้ — ตรงกับที่ backend ใช้หารุ่นเดิม (findExistingByName) · รุ่นที่ปิดไปแล้วไม่นับเป็น "รุ่นเดิม" (FIX-238)
+    return (productPage?.content ?? [])
+      .find((p) => p.active !== false && p.name?.trim().toLowerCase() === n) ?? null;
   }, [name, productPage]);
 
   /* FIX-119: ชื่อเพี้ยนนิดเดียว ("iPhone15", เว้นวรรคเกิน) ไม่เข้า exact-match → เคยหลุดเป็นรุ่นซ้ำ
@@ -511,6 +515,22 @@ export function ProductRegisterPage() {
     }
   }, [existingProduct, categoryIdW, setValue]);
 
+  /* FIX-238: ยิงสแกนลงผิดที่ (ช่อง IMEI ที่มีเลขแล้ว / ปุ่ม / ช่องสี-ราคา-มือ) → เดิมเลขหายเงียบ = เครื่องหาย 1
+     ตอนนี้ดักแล้วใส่เป็นเครื่อง: เติมแถวว่างแถวแรก ไม่มีก็เพิ่มแถวใหม่ (ลอกสี/ความจุจากแถวล่าสุด)
+     อุปกรณ์เสริมแบบ Serial มีตัวดักของตัวเองใน AccessorySerialList */
+  const identityField = imeiLess ? 'serialNumber' : 'imei';
+  useScanCatcher((code) => {
+    const items = getValues('items') ?? [];
+    const blankIndex = items.findIndex((it) => !hasIdentity(it));
+    if (blankIndex >= 0) {
+      setValue(`items.${blankIndex}.${identityField}`, code, { shouldDirty: true });
+    } else {
+      append({ ...nextItemDefaults(), [identityField]: code }, { shouldFocus: false });
+    }
+    toast.dismiss(IMEI_FULL_TOAST_ID);
+    toast.success(`เพิ่มเครื่องจากการยิงสแกน: ${code}`, { duration: 2500 });
+  }, productKind === 'phone');
+
   /* Submit */
   const submit = useMutation({
     mutationFn: (req: ProductWizardRequest) => productsApi.createWizard(req),
@@ -525,28 +545,22 @@ export function ProductRegisterPage() {
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
-  /* AUTO-MERGE: รุ่นมีอยู่แล้ว → เพิ่ม variant เข้ารุ่นเดิม (backend findMatchingVariant แยกมือ1/2/สี/ความจุ) — ไม่สร้างซ้ำ */
+  /* AUTO-MERGE: รุ่นมีอยู่แล้ว → เพิ่มเข้ารุ่นเดิม ไม่สร้างซ้ำ
+     FIX-238: เดิมวนเรียก addVariantWithStock ทีละกลุ่ม (มือ/สี/ความจุ) = หลาย transaction —
+     กลุ่มหลังพัง (IMEI ซ้ำ ฯลฯ) กลุ่มแรกบันทึกไปแล้ว → รับเข้าไม่ครบชุดโดยฟอร์มยังค้างเหมือนไม่ได้บันทึก
+     ตอนนี้ยิง wizard ครั้งเดียว: backend หารุ่นเดิมจากชื่อ+หมวด (FIX-100) แล้วรับทุกกลุ่มใน transaction เดียว / lot เดียว
+     → สำเร็จทั้งชุด หรือไม่บันทึกเลย */
   const merge = useMutation({
-    mutationFn: async ({ productId, req }: { productId: string; req: ProductWizardRequest }) => {
-      for (const vb of req.variants) {
-        await productsApi.addVariantWithStock(productId, {
-          variant: vb,
-          branchId: req.branchId,
-          lotNo: req.lotNo,
-          importDate: req.importDate,
-          note: req.note,
-        });
-      }
-      return productId;
-    },
-    onSuccess: (productId) => {
+    mutationFn: ({ product, req }: { product: ProductSummary; req: ProductWizardRequest }) =>
+      productsApi.createWizard({ ...req, name: product.name, categoryId: product.categoryId }),
+    onSuccess: (detail) => {
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['inventory'] });
       qc.invalidateQueries({ queryKey: ['lots'] });
-      qc.invalidateQueries({ queryKey: ['product', productId] });
+      qc.invalidateQueries({ queryKey: ['product', detail.id] });
       clearDraft();   // บันทึกสำเร็จ → ทิ้งร่างอัตโนมัติ (FIX-088)
       toast.success('เพิ่มเข้ารุ่นเดิมแล้ว (ไม่สร้างซ้ำ · แยกมือ 1/2 ให้อัตโนมัติ)');
-      navigate(`/products/${productId}`);
+      navigate(`/products/${detail.id}`);
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
@@ -595,10 +609,21 @@ export function ProductRegisterPage() {
     let qty: number | undefined;
 
     if (d.serialized) {
+      // FIX-238: แถวเครื่องที่ยังไม่มี IMEI/Serial ห้ามถูกตัดทิ้งเงียบๆ — บอกเลขแถว + จำนวนที่จะได้จริง แล้วให้ยืนยัน
+      // (อุปกรณ์เสริมแบบ Serial ไม่มีแถวว่างให้เห็นบนจอ → ไม่ถาม)
+      if (productKind === 'phone') {
+        const blankRows = blankRowNumbers(d.items);
+        if (blankRows.length > 0
+            && !confirm(confirmBlankRowsMessage(blankRows, d.items.filter(hasIdentity).length))) {
+          toast.error(`เครื่องที่ ${blankRows.join(', ')} ยังไม่มี IMEI/Serial — ใส่ให้ครบ หรือกดถังขยะลบแถวนั้น`, { duration: 5000 });
+          scrollToSection('section-stock');
+          return null;
+        }
+      }
       validItems = d.items
-        .filter((it) => (it.imei || it.serialNumber || '').trim())
+        .filter(hasIdentity)
         .map((it, j) => ({
-          serialNumber: (it.serialNumber || it.imei).trim(),
+          serialNumber: ((it.serialNumber ?? '').trim() || (it.imei ?? '').trim()),
           // รหัสสินค้ารายเครื่อง running = base(d.sku) + ลำดับ (เครื่อง 1 = base = variant SKU)
           stockCode: deviceCode(d.sku, j) || undefined,
           imei: blank(it.imei),
@@ -760,7 +785,16 @@ export function ProductRegisterPage() {
         scrollToSection('section-general');
         return;
       }
-      merge.mutate({ productId: existingProduct.id, req });
+      // ชนิดไม่ตรงกัน (รายเครื่อง vs นับจำนวน) รวมเข้ารุ่นเดิมไม่ได้ — เดิมขึ้น "สำเร็จ" ทั้งที่ไม่มีของเข้าสต็อก (FIX-238)
+      if (existingProduct.serialized !== req.serialized) {
+        const kind = (serialized: boolean) => (serialized ? 'รายเครื่อง (มี IMEI/Serial)' : 'นับจำนวน (ไม่มี Serial)');
+        toast.error(`“${existingProduct.name}” ในระบบเป็นสินค้าแบบ${kind(existingProduct.serialized)} `
+          + `แต่กำลังบันทึกแบบ${kind(req.serialized)} — รวมเข้ารุ่นเดิมไม่ได้ · เปลี่ยนชื่อรุ่น หรือเลือกชนิดให้ตรงกับรุ่นเดิม`,
+          { duration: 7000 });
+        scrollToSection('section-general');
+        return;
+      }
+      merge.mutate({ product: existingProduct, req });
       return;
     }
     if (skuStatus === 'taken') {
@@ -1130,7 +1164,7 @@ export function ProductRegisterPage() {
                                   flagMissingSpec={flagMissingSpec} imeiLess={imeiLess} />
                       ))}
                       <button type="button"
-                              onClick={() => append(nextItemDefaults())}
+                              onClick={() => append(nextItemDefaults(), { focusName: `items.${fields.length}.${identityField}` })}
                               className="flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-brand-400 bg-brand-50 px-3 py-2.5 text-sm font-bold text-brand-700 transition hover:bg-brand-100">
                         <Plus className="h-5 w-5" /> เพิ่มเครื่องอีกตัว
                       </button>
@@ -1431,7 +1465,7 @@ function ItemCard({
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 transition-shadow hover:shadow-sm">
+    <div data-scan="row" className="rounded-lg border border-slate-200 bg-white p-3 transition-shadow hover:shadow-sm">
       <div className="mb-2 flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-bold text-slate-500">
           {unitLabel}ที่ {idx + 1}
@@ -1471,6 +1505,8 @@ function ItemCard({
                   maxLength={15}
                   disabled={imeiLess}
                   title={imeiLess ? 'iPad ไม่มี IMEI — กรอก Serial แทน' : undefined}
+                  data-scan="identity"
+                  onKeyDown={warnIfImeiFull}
                   {...imeiReg}
                   onChange={(e) => {
                     // IMEI = เลขล้วน สูงสุด 15 หลัก (กันพิมพ์/วางตัวอักษรหรือเกิน)
@@ -1485,7 +1521,7 @@ function ItemCard({
         </div>
         <div>
           <label className="mb-0.5 block text-xs font-semibold text-slate-600">Serial <span className="font-normal text-slate-400">{imeiLess ? '(จำเป็น)' : '(เว้น = ใช้ IMEI)'}</span></label>
-          <input className={`input font-mono text-sm ${imeiLess ? 'border-emerald-400' : ''}`} placeholder={imeiLess ? 'Serial ของ iPad' : ''} {...register(`items.${idx}.serialNumber`)} />
+          <input className={`input font-mono text-sm ${imeiLess ? 'border-emerald-400' : ''}`} placeholder={imeiLess ? 'Serial ของ iPad' : ''} data-scan="identity" {...register(`items.${idx}.serialNumber`)} />
         </div>
         <div>
           <label className="mb-0.5 block text-xs font-semibold text-slate-600">สภาพ</label>
