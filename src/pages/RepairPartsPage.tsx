@@ -9,6 +9,7 @@ import { formatTHB } from '@/lib/format';
 import { filterCatalog, stockStatus } from '@/lib/repairParts';
 import { AdjustModal, GroupModal, HistoryModal, PartModal, REPAIR_PARTS_KEY, ReceiveModal } from '@/components/repair/RepairPartModals';
 import type { RepairPart, RepairPartGroup } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 type Dialog =
   | { kind: 'group'; group?: RepairPartGroup }
@@ -24,12 +25,13 @@ const readHelpHidden = () => { try { return localStorage.getItem(HELP_KEY) === '
  * ช่าง + ADMIN/MANAGER: กรอกต้นทุน/ราคา รับเข้า ปรับยอด · พนักงานหน้าร้าน: ดูราคาเปลี่ยนเพื่อบอกลูกค้า (ไม่เห็นต้นทุน)
  */
 export function RepairPartsPage() {
+  const draftScope = 'repairParts.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'TECHNICIAN' || role === 'ADMIN' || role === 'MANAGER' || role === 'FREEDOM';
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useDraftState(`${draftScope}query`, '');
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useDraftState<Dialog>(`${draftScope}dialog`, null);
   const [helpHidden, setHelpHidden] = useState(readHelpHidden);
 
   const catalog = useQuery({ queryKey: REPAIR_PARTS_KEY, queryFn: repairPartsApi.catalog });

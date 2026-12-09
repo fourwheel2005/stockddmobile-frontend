@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { extractErrorMessage } from '@/api/client';
 import { formatDateTime } from '@/lib/format';
 import type { Role } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const ROLE_INFO: Record<Role, { label: string; hint: string; cls: string }> = {
   FREEDOM: { label: 'เจ้าของสูงสุด (Freedom)', hint: 'สิทธิ์ทุกอย่าง + รายงานหลังบ้าน — สร้าง/แก้บัญชีนี้ได้เฉพาะ FREEDOM', cls: 'badge-amber' },
@@ -32,10 +33,11 @@ export function UsersPage() {
   const me = useAuthStore((s) => s.user);
   const isFreedom = me?.role === 'FREEDOM';
   const roleOptions = (Object.keys(ROLE_INFO) as Role[]).filter((r) => r !== 'FREEDOM' || isFreedom);
-  const [form, setForm] = useState<CreateUserRequest>(EMPTY_FORM);
+  // FIX-242: ร่างฟอร์มรอด Refresh — ไม่เก็บรหัสผ่าน (ต้องพิมพ์ใหม่)
+  const [form, setForm] = useDraftState<CreateUserRequest>('users.page:form', EMPTY_FORM, { persist: (f) => ({ ...f, password: '' }) });
   const [showPassword, setShowPassword] = useState(false);
-  const [editFor, setEditFor] = useState<AppUser | null>(null);
-  const [draft, setDraft] = useState<ProfileDraft>({ username: '', fullName: '', newPassword: '' });
+  const [editFor, setEditFor] = useDraftState<AppUser | null>('users.page:editFor', null);
+  const [draft, setDraft] = useDraftState<ProfileDraft>('users.page:draft', { username: '', fullName: '', newPassword: '' }, { persist: (d) => ({ ...d, newPassword: '' }) });
   const [showNewPassword, setShowNewPassword] = useState(false);
   const openEdit = (u: AppUser) => {
     setEditFor(u);

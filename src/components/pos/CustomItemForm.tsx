@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { PackagePlus, Plus, Lock } from 'lucide-react';
 import { formatTHB } from '@/lib/format';
+import { useDraftState } from '@/hooks/useDraftState';
 
 export interface CustomItemDraft {
   name: string;
@@ -24,10 +24,11 @@ const COST_CODE_PATTERN = /^[A-Za-z]*$/;
  * ปรากฏบนหน้าจอที่ลูกค้ามองเห็นได้ — backend เป็นผู้ถอดรหัส (FIX-099)
  */
 export function CustomItemForm({ onAdd }: Props) {
-  const [name, setName] = useState('');
-  const [sellPrice, setSellPrice] = useState<number>(0);
-  const [quantity, setQuantity] = useState<number>(1);
-  const [unitCostCode, setUnitCostCode] = useState('');
+  const draftScope = 'pos.customItem:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [name, setName] = useDraftState(`${draftScope}name`, '');
+  const [sellPrice, setSellPrice] = useDraftState<number>(`${draftScope}sellPrice`, 0);
+  const [quantity, setQuantity] = useDraftState<number>(`${draftScope}quantity`, 1);
+  const [unitCostCode, setUnitCostCode] = useDraftState(`${draftScope}unitCostCode`, '');
 
   const nameValid = name.trim().length > 0;
   const priceValid = sellPrice > 0;

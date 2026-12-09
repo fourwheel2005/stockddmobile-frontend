@@ -14,6 +14,7 @@ import { CashSummaryPanel } from '@/components/cash/CashSummaryPanel';
 import { CashHistoryPanel } from '@/components/cash/CashHistoryPanel';
 import { DrawerReconciliationCard } from '@/components/cash/DrawerReconciliationCard';
 import type { CashMovementType, PaidFrom } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const TYPE_TH: Record<CashMovementType, string> = {
   OPENING_FLOAT:           'เปิดเก๊ะ',
@@ -56,10 +57,11 @@ const PAID_FROM_TH: Record<PaidFrom, string> = {
 };
 
 export function CashRegisterPage() {
+  const draftScope = 'cash.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const [activeTab, setActiveTab] = useState<'current' | 'summary' | 'history'>('current');
-  const [showOpen, setShowOpen] = useState(false);
-  const [showClose, setShowClose] = useState(false);
-  const [showMovement, setShowMovement] = useState(false);
+  const [showOpen, setShowOpen] = useDraftState(`${draftScope}showOpen`, false);
+  const [showClose, setShowClose] = useDraftState(`${draftScope}showClose`, false);
+  const [showMovement, setShowMovement] = useDraftState(`${draftScope}showMovement`, false);
 
   const activeBranchId = useBranchStore((s) => s.activeBranchId);
   const sessionQuery = useQuery({

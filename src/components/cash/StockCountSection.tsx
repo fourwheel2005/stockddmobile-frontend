@@ -4,6 +4,7 @@ import { Cable, ClipboardCheck, Eye, Package, PlugZap, Smartphone, Check, Triang
 import { posApi } from '@/api/pos';
 import { useBranchStore } from '@/stores/branchStore';
 import { StockDeviceListModal, type StockCheckCondition } from '@/components/inventory/StockDeviceListModal';
+import { useDraftState } from '@/hooks/useDraftState';
 
 export interface StockCountPayload {
   countedNew: number;
@@ -60,19 +61,22 @@ function hasMismatch(payload: StockCountPayload, expected: ExpectedCounts): bool
     || payload.countedOtherAccessories !== expected.otherAccessories;
 }
 
-export function StockCountSection({ phaseLabel, onChange }: {
+export function StockCountSection({ phaseLabel, onChange, draftScope }: {
   phaseLabel: string;
   onChange: (payload: StockCountPayload | null) => void;
+  /** FIX-242: ร่างของยอดที่นับ (ไม่ส่ง = ไม่เก็บ) — ชุดเดียวกับหน้าต่างเปิด/ปิดกะ ปิดหน้าต่างแล้วทิ้งพร้อมกัน */
+  draftScope?: string;
 }) {
+  const dk = (name: string) => (draftScope ? `${draftScope}stock.${name}` : null);
   const branchId = useBranchStore((state) => state.activeBranchId);
   const balance = useQuery({
     queryKey: ['daily-stock-balance', branchId, 'count-section'],
     queryFn: () => posApi.dailyStockBalance(branchId ?? undefined),
   });
   const cashiers = useQuery({ queryKey: ['pos', 'cashiers'], queryFn: posApi.listCashiers });
-  const [counts, setCounts] = useState<StockCountTexts>(EMPTY_COUNTS);
-  const [certified, setCertified] = useState(false);
-  const [certifiedName, setCertifiedName] = useState('');
+  const [counts, setCounts] = useDraftState<StockCountTexts>(dk('counts'), EMPTY_COUNTS);
+  const [certified, setCertified] = useDraftState(dk('certified'), false);
+  const [certifiedName, setCertifiedName] = useDraftState(dk('certifiedName'), '');
   const [stockView, setStockView] = useState<StockCheckCondition | null>(null);
 
   const expected: ExpectedCounts = {

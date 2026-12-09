@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal, TriangleAlert } from 'lucide-react';
@@ -6,6 +5,7 @@ import { productsApi } from '@/api/products';
 import { inventoryApi } from '@/api/inventory';
 import { extractErrorMessage } from '@/api/client';
 import { formatNumber } from '@/lib/format';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * Stock Adjustment (MANAGER / ADMIN only).
@@ -13,11 +13,12 @@ import { formatNumber } from '@/lib/format';
  * Requires a reason — recorded in the audit log.
  */
 export function AdjustmentPage() {
+  const draftScope = 'adjustment.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
-  const [productId, setProductId] = useState('');
-  const [variantId, setVariantId] = useState('');
-  const [newQuantity, setNewQuantity] = useState<number | ''>('');
-  const [reason, setReason] = useState('');
+  const [productId, setProductId] = useDraftState(`${draftScope}productId`, '');
+  const [variantId, setVariantId] = useDraftState(`${draftScope}variantId`, '');
+  const [newQuantity, setNewQuantity] = useDraftState<number | ''>(`${draftScope}newQuantity`, '');
+  const [reason, setReason] = useDraftState(`${draftScope}reason`, '');
 
   const products = useQuery({
     queryKey: ['products', 'all-for-select'],

@@ -8,6 +8,7 @@ import { SerialsModal } from '@/components/SerialsModal';
 import { StockDeviceListModal, type StockCheckCondition } from '@/components/inventory/StockDeviceListModal';
 import { formatNumber, formatDateTime } from '@/lib/format';
 import type { SerializedItemResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   IN_STOCK: { text: 'อยู่ในสต็อก', cls: 'badge-green' },
@@ -27,15 +28,16 @@ const CONDITION_TH: Record<string, string> = {
 };
 
 export function InventoryPage() {
-  const [viewMode, setViewMode] = useState<ViewMode>('device');
-  const [accessoryGroup, setAccessoryGroup] = useState<AccessoryGroup>('ACCESSORY');
+  const draftScope = 'inventory.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [viewMode, setViewMode] = useDraftState<ViewMode>(`${draftScope}viewMode`, 'device');
+  const [accessoryGroup, setAccessoryGroup] = useDraftState<AccessoryGroup>(`${draftScope}accessoryGroup`, 'ACCESSORY');
   const [page, setPage] = useState(0);
-  const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [condition, setCondition] = useState<ConditionFilter>('');
-  const [deviceStatus, setDeviceStatus] = useState('');
-  const [deviceSearchInput, setDeviceSearchInput] = useState('');  // input ดิบ
-  const [deviceQ, setDeviceQ] = useState('');                      // debounced → ส่ง query
-  const [searchQuery, setSearchQuery] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useDraftState(`${draftScope}lowStockOnly`, false);
+  const [condition, setCondition] = useDraftState<ConditionFilter>(`${draftScope}condition`, '');
+  const [deviceStatus, setDeviceStatus] = useDraftState(`${draftScope}deviceStatus`, '');
+  const [deviceSearchInput, setDeviceSearchInput] = useDraftState(`${draftScope}deviceSearchInput`, '');  // input ดิบ
+  const [deviceQ, setDeviceQ] = useDraftState(`${draftScope}deviceQ`, '');                      // debounced → ส่ง query
+  const [searchQuery, setSearchQuery] = useDraftState(`${draftScope}searchQuery`, '');
   const [foundDevice, setFoundDevice] = useState<SerializedItemResponse | null>(null);
   const [notFound, setNotFound] = useState<string | null>(null);
   const [serialsFor, setSerialsFor] = useState<{ variantId: string; productName: string; sku: string; highlightId?: string } | null>(null);

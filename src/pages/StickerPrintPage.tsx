@@ -7,6 +7,7 @@ import { formatInShopZone } from '@/lib/datetime';
 import { formatArrivalDay, groupArrivalsByDay, type ArrivalDay } from '@/lib/stickerArrivals';
 import { useBranchStore } from '@/stores/branchStore';
 import type { SerializedItemResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const PAGE_SIZE = 200;
 
@@ -24,9 +25,10 @@ function itemCode(item: SerializedItemResponse): string {
  * สติ๊กเกอร์ออก TSC TTP-247 ผ่าน Local Bridge ด้วย layout เดียวกับปุ่มใน "เครื่องในรุ่นนี้".
  */
 export function StickerPrintPage() {
+  const draftScope = 'stickers.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const activeBranchId = useBranchStore((s) => s.activeBranchId);
-  const [searchInput, setSearchInput] = useState('');
-  const [q, setQ] = useState('');
+  const [searchInput, setSearchInput] = useDraftState(`${draftScope}searchInput`, '');
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [printed, setPrinted] = useState<Set<string>>(new Set());
   const [wantedDays, setWantedDays] = useState(1);

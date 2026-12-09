@@ -7,6 +7,7 @@ import { extractErrorMessage } from '@/api/client';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { TaxInvoiceBuyerFields } from '@/components/TaxInvoiceBuyerFields';
 import type { SalesOrderResponse } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 /**
  * ออกใบกำกับภาษีเต็มรูปแบบ — กรอกข้อมูลผู้ซื้อ → ออกเลข TIV → พิมพ์กระดาษความร้อน 80 mm.
@@ -17,8 +18,10 @@ export function TaxInvoiceModal({ order, onClose, onPrint }: {
   onClose: () => void;
   onPrint: (orderId: string) => Promise<unknown>;
 }) {
+  const draftScope = `sales.taxInvoice:${order.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   useModalChrome(onClose);
-  const [buyer, setBuyer] = useState<IssueTaxInvoiceRequest>({
+  const [buyer, setBuyer] = useDraftState<IssueTaxInvoiceRequest>(`${draftScope}buyer`, {
     buyerType: 'INDIVIDUAL', customerName: order.customerName ?? '', customerAddress: '',
   });
   const [issuedNo, setIssuedNo] = useState(order.taxInvoiceNo);

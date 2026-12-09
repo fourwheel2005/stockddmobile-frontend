@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, ArrowDownCircle, ArrowUpCircle, Banknote, HandCoins, Receipt, Lock, Scale } from 'lucide-react';
@@ -7,6 +6,7 @@ import { extractErrorMessage } from '@/api/client';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import type { CashMovementType, PaidFrom } from '@/types/api';
 import type { LucideIcon } from 'lucide-react';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   sessionId: string;
@@ -25,11 +25,13 @@ const KINDS: { key: MoveKind; label: string; type: CashMovementType; sign: '+' |
 ];
 
 export function CashMovementModal({ sessionId, onClose, onDone }: Props) {
+  const draftScope = `cash.movement:${sessionId}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
-  const [kind, setKind] = useState<MoveKind>('CASH_IN');
-  const [amount, setAmount] = useState<number>(0);
-  const [paidFrom, setPaidFrom] = useState<PaidFrom>('REGISTER');
-  const [note, setNote] = useState('');
+  const [kind, setKind] = useDraftState<MoveKind>(`${draftScope}kind`, 'CASH_IN');
+  const [amount, setAmount] = useDraftState<number>(`${draftScope}amount`, 0);
+  const [paidFrom, setPaidFrom] = useDraftState<PaidFrom>(`${draftScope}paidFrom`, 'REGISTER');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
   useModalChrome(onClose);
 
   const selected = KINDS.find((k) => k.key === kind)!;

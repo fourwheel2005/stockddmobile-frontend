@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { type FormEvent, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Printer } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
 import type { ShippingAddressInput } from '@/types/api';
 import { SavedShippingAddressPicker } from '@/components/pos/SavedShippingAddressPicker';
 import { useStoreProfile } from '@/hooks/useStoreProfile';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface ShippingLabelFormProps {
   initialRecipient: ShippingLabelRecipient;
@@ -90,7 +91,10 @@ async function rememberRecipient(recipient: ShippingLabelRecipient, queryClient:
 
 function useShippingLabelForm(props: ShippingLabelFormProps) {
   const queryClient = useQueryClient();
-  const [recipient, setRecipient] = useState(props.initialRecipient);
+  // FIX-242: ผู้รับที่พิมพ์ค้างรอด Refresh · ปิดฟอร์ม/พิมพ์เสร็จ (ฟอร์มถูกถอด) = ทิ้งร่าง
+  const draftScope = `shipping.label:${props.reference ?? 'manual'}:`;
+  useDraftLifetime(draftScope);
+  const [recipient, setRecipient] = useDraftState(`${draftScope}recipient`, props.initialRecipient);
   const printer = useShippingLabelPrinter();
   const storeProfile = useStoreProfile();
   const branding = storeProfile.data ? {

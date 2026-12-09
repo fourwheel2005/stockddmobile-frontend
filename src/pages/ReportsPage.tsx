@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
@@ -9,6 +9,7 @@ import { reportsApi } from '@/api/reports';
 import { formatTHB, formatNumber } from '@/lib/format';
 import { shopDayKey } from '@/lib/datetime';
 import type { PaymentMethod } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const PIE_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#a855f7'];
 
@@ -32,13 +33,14 @@ const PRESETS: Array<{ label: string; days: number }> = [
 ];
 
 export function ReportsPage() {
+  const draftScope = 'reports.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const today = useMemo(() => new Date(), []);
   // days = preset ที่ active (null = เลือกวันที่เอง) · from/to = source of truth
-  const [days, setDays] = useState<number | null>(30);
-  const [from, setFrom] = useState(() => {
+  const [days, setDays] = useDraftState<number | null>(`${draftScope}days`, 30);
+  const [from, setFrom] = useDraftState(`${draftScope}from`, () => {
     const d = new Date(today); d.setDate(d.getDate() - 29); return isoDate(d);
   });
-  const [to, setTo] = useState(() => isoDate(today));
+  const [to, setTo] = useDraftState(`${draftScope}to`, () => isoDate(today));
   const range = useMemo(() => ({ from, to }), [from, to]);
 
   const applyPreset = (d: number) => {

@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { accessoriesText, batteryText, batteryTone } from '@/lib/techStock';
 import { CHECK_ITEMS, CHECK_STATUS } from '@/lib/deviceCheck';
 import type { SerializedItemResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 type Condition = 'NEW' | 'SECOND_HAND';
 
@@ -33,11 +34,12 @@ const BATTERY_CLS: Record<ReturnType<typeof batteryTone>, string> = {
  * ข้อมูลเครื่องครบ (IMEI/SN/แบต/สภาพ/ผลตรวจ/ประวัติซ่อม) แต่ไม่มีราคา — backend ตัด field เงินให้ช่างอยู่แล้ว
  */
 export function TechStockPage() {
+  const draftScope = 'techStock.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const branchId = useBranchStore((s) => s.activeBranchId) ?? undefined;
-  const [condition, setCondition] = useState<Condition>('SECOND_HAND');
+  const [condition, setCondition] = useDraftState<Condition>(`${draftScope}condition`, 'SECOND_HAND');
   const [page, setPage] = useState(0);
-  const [searchInput, setSearchInput] = useState('');
-  const [q, setQ] = useState('');
+  const [searchInput, setSearchInput] = useDraftState(`${draftScope}searchInput`, '');
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const list = useQuery({

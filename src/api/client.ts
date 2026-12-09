@@ -1,5 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/stores/authStore';
+import { loginUrlFor } from '@/lib/auth/returnPath';
 
 const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
@@ -74,7 +75,8 @@ api.interceptors.response.use(
         refreshPromise = null;
         useAuthStore.getState().clear();
         if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
+          // FIX-242: จำหน้าเดิมไว้ — login ใหม่แล้วกลับมาที่เดิม ข้อมูลที่กรอกค้าง (ร่างใน sessionStorage) ยังอยู่ครบ
+          window.location.href = loginUrlFor(window.location.pathname, window.location.search);
         }
         return Promise.reject(e);
       }

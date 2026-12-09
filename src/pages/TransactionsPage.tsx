@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { inventoryApi } from '@/api/inventory';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type { StockTxType } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const TYPE_BADGE: Record<StockTxType, string> = {
   INBOUND: 'badge-green',
@@ -15,8 +16,9 @@ const TYPE_BADGE: Record<StockTxType, string> = {
 };
 
 export function TransactionsPage() {
+  const draftScope = 'transactions.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const [page, setPage] = useState(0);
-  const [type, setType] = useState<StockTxType | ''>('');
+  const [type, setType] = useDraftState<StockTxType | ''>(`${draftScope}type`, '');
 
   const { data, isLoading } = useQuery({
     queryKey: ['transactions', { page, type }],

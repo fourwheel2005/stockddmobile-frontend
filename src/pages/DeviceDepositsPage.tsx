@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bookmark, PackageCheck, PackagePlus, Pencil, Printer, Search, ShoppingCart, Wallet, XCircle } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   DepositArrivalModal, DepositCancelModal, DepositEditModal, DepositPaymentModal, OrderDeviceModal, ReserveDeviceModal,
 } from '@/components/deposits/DepositModals';
 import type { DeviceDeposit, DeviceDepositStatus } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * มัดจำ/จองเครื่อง (FIX-214) — รวมใบจองเครื่องในร้าน + มัดจำสั่งเครื่อง
@@ -26,14 +27,15 @@ const STATUS_LABEL: Record<DeviceDepositStatus, string> = {
 };
 
 export function DeviceDepositsPage() {
+  const draftScope = 'deposits.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const navigate = useNavigate();
   const printer = useDepositPrinter();   // FIX-222
-  const [tab, setTab] = useState<Tab>('READY');
-  const [q, setQ] = useState('');
-  const [modal, setModal] = useState<
+  const [tab, setTab] = useDraftState<Tab>(`${draftScope}tab`, 'READY');
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
+  const [modal, setModal] = useDraftState<
     | { kind: 'reserve' } | { kind: 'order' }
     | { kind: 'arrive' | 'pay' | 'cancel' | 'edit'; deposit: DeviceDeposit } | null
-  >(null);
+  >(`${draftScope}modal`, null);
 
   const open = useQuery({ queryKey: ['device-deposits', 'OPEN'], queryFn: () => deviceDepositsApi.list('OPEN') });
   const closed = useQuery({

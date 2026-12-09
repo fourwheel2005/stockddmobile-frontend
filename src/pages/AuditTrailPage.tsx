@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, Search } from 'lucide-react';
 import { auditApi } from '@/api/audit';
 import { formatTHB, formatDateTime } from '@/lib/format';
 import { shopDayKey } from '@/lib/datetime';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /** สี per หมวด — อ่าน timeline ปราดเดียวรู้ประเภท */
 const CATEGORY_STYLE: Record<string, string> = {
@@ -30,10 +31,11 @@ const daysAgo = (n: number) => {
  * timeline รวมทุกแหล่ง: ขาย/คืน · สต็อก · เก๊ะ · ตรวจนับ · แก้ไข/ลบ
  */
 export function AuditTrailPage() {
-  const [from, setFrom] = useState(daysAgo(7));
-  const [to, setTo] = useState(today());
-  const [category, setCategory] = useState('');
-  const [q, setQ] = useState('');
+  const draftScope = 'audit.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [from, setFrom] = useDraftState(`${draftScope}from`, daysAgo(7));
+  const [to, setTo] = useDraftState(`${draftScope}to`, today());
+  const [category, setCategory] = useDraftState(`${draftScope}category`, '');
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
 
   const query = useQuery({
     queryKey: ['audit-trail', from, to],

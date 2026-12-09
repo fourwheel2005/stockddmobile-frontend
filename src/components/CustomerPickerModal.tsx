@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Search, Plus, X, UserCircle2, UserPlus, Users, Phone, User } from 'lucide-react';
 import { customersApi } from '@/api/customers';
@@ -8,6 +8,7 @@ import { extractErrorMessage } from '@/api/client';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { useAuthStore } from '@/stores/authStore';
 import type { Customer, CustomerRequest } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   onSelect: (c: Customer | null) => void;
@@ -15,8 +16,10 @@ interface Props {
 }
 
 export function CustomerPickerModal({ onSelect, onClose }: Props) {
-  const [q, setQ] = useState('');
-  const [showCreate, setShowCreate] = useState(false);
+  const draftScope = 'customerPicker:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
+  const [showCreate, setShowCreate] = useDraftState(`${draftScope}showCreate`, false);
   // FIX-225: ทุก role เพิ่มลูกค้าได้ (POS + งานซ่อม) — backend อนุญาต STAFF สร้างอยู่แล้ว · แก้/ลบลูกค้ายังเฉพาะหลังร้าน
   const canCreateCustomer = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER', 'STAFF'));
 
@@ -159,7 +162,11 @@ function QuickCreateCustomer({ onCreated, onCancel }: {
   onCancel: () => void;
 }) {
   const qc = useQueryClient();
-  const { register, handleSubmit, formState: { errors } } = useForm<CustomerRequest>();
+  const customerForm = useForm<CustomerRequest>();
+  const { register, handleSubmit, formState: { errors } } = customerForm;
+  // FIX-242: ฟอร์มลูกค้าใหม่รอด Refresh · ปิดหน้าต่าง/บันทึกแล้ว = ทิ้งร่าง
+  useFormDraft(customerForm, 'customerPicker.quickCreate:form');
+  useDraftLifetime('customerPicker.quickCreate:');
   useModalChrome(onCancel);
 
   const create = useMutation({

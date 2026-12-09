@@ -12,6 +12,7 @@ import { AuthImage } from '@/components/AuthImage';
 import { SearchVariantBar } from '@/components/receive/SearchVariantBar';
 import { FastInboundModal } from '@/components/receive/FastInboundModal';
 import type { VariantResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * Unified Products + Receive Stock page.
@@ -26,13 +27,14 @@ import type { VariantResponse } from '@/types/api';
  *  5. Header button "สร้างสินค้าใหม่" — always visible
  */
 export function ProductsPage() {
+  const draftScope = 'products.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const [searchParams] = useSearchParams();
   // pre-fill search จาก ?q= (deep-link จากหน้าลงทะเบียน "เพิ่มเครื่องเข้ารุ่นนี้")
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
-  const [receiveTarget, setReceiveTarget] = useState<VariantResponse | null>(null);
+  const [receiveTarget, setReceiveTarget] = useDraftState<VariantResponse | null>(`${draftScope}receiveTarget`, null);
   // โหมดรับเข้า (FIX-114): กดปุ่ม "รับสินค้าเข้า" = เข้าโหมดจริง — แบนเนอร์บอกขั้นถัดไป
   // + กดแถวผลค้นหาที่ไหนก็ได้เปิดฟอร์มรับเข้าเลย (เดิมปุ่มแค่ focus ช่องค้นหาเงียบๆ)
-  const [receiveIntent, setReceiveIntent] = useState(false);
+  const [receiveIntent, setReceiveIntent] = useDraftState(`${draftScope}receiveIntent`, false);
   const canEdit = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER'));
   const isAdmin = useAuthStore((s) => s.hasRole('ADMIN'));
   const qc = useQueryClient();

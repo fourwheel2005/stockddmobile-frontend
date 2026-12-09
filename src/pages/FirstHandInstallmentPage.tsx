@@ -16,6 +16,7 @@ import { RunningPromoBadge, promotionsFor, useRunningPromotions } from '@/compon
 import { FirstHandBulkPanel } from '@/components/products/FirstHandBulkPanel';
 import { FirstHandBulkConfirm, type BulkChange } from '@/components/products/FirstHandBulkConfirm';
 import { applyBulkAdjust, draftFromRow, isChanged, rowRequest, type BulkAdjust, type RowDraft } from '@/lib/firstHandBulk';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * ตารางผ่อน "มือ 1" ต่อ รุ่น×ความจุ (FIX-138) — แก้ที่นี่ที่เดียว, เขียนลง SKU มือ 1 ทุกสีที่ตรง.
@@ -28,6 +29,7 @@ import { applyBulkAdjust, draftFromRow, isChanged, rowRequest, type BulkAdjust, 
 const rowKey = (r: FirstHandInstallmentRow) => `${r.productId}|${r.storage}`;
 
 export function FirstHandInstallmentPage() {
+  const draftScope = 'firstHand.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   const runningPromos = useRunningPromotions();   // FIX-217 ป้ายโปร
   const { data: rows = [], isLoading } = useQuery({
@@ -45,7 +47,7 @@ export function FirstHandInstallmentPage() {
     () => (productPage?.content ?? []).filter((p) => p.serialized && p.active !== false),
     [productPage]);
 
-  const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
+  const [drafts, setDrafts] = useDraftState<Record<string, RowDraft>>(`${draftScope}drafts`, {});
   const draftOf = (r: FirstHandInstallmentRow): RowDraft => drafts[rowKey(r)] ?? draftFromRow(r);
   const patchDraft = (r: FirstHandInstallmentRow, patch: Partial<RowDraft>) =>
     setDrafts((d) => ({ ...d, [rowKey(r)]: { ...draftOf(r), ...patch, dirty: true } }));
@@ -123,14 +125,14 @@ export function FirstHandInstallmentPage() {
   });
 
   // ─── เพิ่ม/ตั้งราคารุ่น (เหมือนมือ 2) — ใช้กับรุ่น×ความจุที่มี SKU มือ 1 อยู่แล้ว ───
-  const [newProductId, setNewProductId] = useState('');
-  const [newStorage, setNewStorage] = useState('');
-  const [newDown, setNewDown] = useState('');
-  const [newCash, setNewCash] = useState('');
-  const [newMonthly, setNewMonthly] = useState<TermTable>({});
+  const [newProductId, setNewProductId] = useDraftState(`${draftScope}newProductId`, '');
+  const [newStorage, setNewStorage] = useDraftState(`${draftScope}newStorage`, '');
+  const [newDown, setNewDown] = useDraftState(`${draftScope}newDown`, '');
+  const [newCash, setNewCash] = useDraftState(`${draftScope}newCash`, '');
+  const [newMonthly, setNewMonthly] = useDraftState<TermTable>(`${draftScope}newMonthly`, {});
   const [history, setHistory] = useState<FirstHandInstallmentRow | null>(null);
   // คอลัมน์เดือนที่ผู้ใช้เพิ่มเอง (FIX-200) — รวมกับค่าเริ่มต้นและเดือนที่มีในข้อมูล
-  const [extraMonths, setExtraMonths] = useState<number[]>([]);
+  const [extraMonths, setExtraMonths] = useDraftState<number[]>(`${draftScope}extraMonths`, []);
   const MONTH_COLS = monthColumns([...rows.map((r) => draftOf(r).monthly), newMonthly], extraMonths);
   const addRow = () => {
     if (!newProductId) { toast.error('เลือกรุ่นก่อน'); return; }

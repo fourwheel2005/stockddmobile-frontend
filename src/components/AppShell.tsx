@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { clearDrafts } from '@/lib/draft/draftStorage';
 import { authApi } from '@/api/auth';
 import { useStockSocket } from '@/hooks/useStockSocket';
 import { useVersionCheck } from '@/hooks/useVersionCheck';
@@ -99,6 +100,7 @@ export function AppShell() {
     try {
       if (refreshToken) await authApi.logout(refreshToken);
     } catch { /* ignore */ }
+    clearDrafts(user?.id);   // FIX-242: ออกจากระบบเอง = ทิ้งร่างที่กรอกค้าง (เครื่องร้านใช้ร่วมกัน)
     clear();
     navigate('/login', { replace: true });
   };

@@ -11,6 +11,7 @@ import { formatTHB } from '@/lib/format';
 import type { Customer, CreateRepairRequest, RepairTicket } from '@/types/api';
 import { ImeiInput } from '@/components/ImeiInput';
 import { imeiProblem } from '@/lib/imei';
+import { useDraftDiscard, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   onClose: () => void;
@@ -34,13 +35,17 @@ const EMPTY: CreateRepairRequest = {
  * บันทึกแล้วได้เลขใบรับซ่อม + ส่งต่อให้พิมพ์บิลรับซ่อม.
  */
 export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
+  const draftScope = `repair.intake:${initial?.imei || initial?.serialNumber || 'walkin'}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const qc = useQueryClient();
   const firstRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<CreateRepairRequest>({ ...EMPTY, ...initial });
-  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  const [form, setForm] = useDraftState<CreateRepairRequest>(`${draftScope}form`, { ...EMPTY, ...initial });
+  const [customerId, setCustomerId] = useDraftState<string | undefined>(`${draftScope}customerId`, undefined);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
 
-  useModalChrome(onClose);
+  useModalChrome(closeAndDiscard);
   useEffect(() => { firstRef.current?.focus(); }, []);
 
   const set = <K extends keyof CreateRepairRequest>(k: K, v: CreateRepairRequest[K]) =>
@@ -81,7 +86,7 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
       toast.success(`สร้างใบรับซ่อมแล้ว — ${ticket.ticketNo}`);
       qc.invalidateQueries({ queryKey: ['repair-tickets'] });
       onCreated(ticket);
-      onClose();
+      closeAndDiscard();
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
@@ -98,7 +103,7 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
 
   return (
     <div
-      onClick={backdropCloseHandler(onClose)}
+      onClick={backdropCloseHandler(closeAndDiscard)}
       className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 p-4 pt-[5vh] backdrop-blur-sm animate-modal-fade-in">
       <div
         onClick={(e) => e.stopPropagation()}
@@ -108,7 +113,7 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
             <Wrench className="h-5 w-5 text-amber-600" /> รับซ่อม / เคลม เครื่องลูกค้า
           </h2>
           <button
-            onClick={onClose}
+            onClick={closeAndDiscard}
             className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
             aria-label="ปิด"
             title="ปิด (Esc)">
@@ -268,7 +273,7 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
             กด <kbd className="rounded border bg-white px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> เพื่อปิด
           </span>
           <div className="ml-auto flex gap-2">
-            <button type="button" className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+            <button type="button" className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
             <button className="btn-primary" disabled={create.isPending} onClick={handleSubmit}>
               <Save className="h-4 w-4" />
               {create.isPending ? 'กำลังบันทึก...' : 'บันทึก + พิมพ์'}

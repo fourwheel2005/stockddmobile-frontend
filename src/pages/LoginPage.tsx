@@ -10,6 +10,7 @@ import { authApi } from '@/api/auth';
 import { extractErrorMessage } from '@/api/client';
 import { useAuthStore } from '@/stores/authStore';
 import { homePathFor } from '@/lib/auth/homePath';
+import { safeReturnPath } from '@/lib/auth/returnPath';
 
 interface FormValues {
   username: string;
@@ -36,7 +37,10 @@ export function LoginPage() {
     defaultValues: { username: '', password: '' },
   });
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  // หน้าที่ค้างไว้ก่อนต้อง login (ProtectedRoute ส่งมาทาง state · session หมดอายุส่งมาทาง ?next=) — FIX-242 เก็บ query ด้วย
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const from = safeReturnPath(fromState?.pathname ? `${fromState.pathname}${fromState.search ?? ''}` : null)
+    ?? safeReturnPath(new URLSearchParams(location.search).get('next'));
 
   const detectCaps = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (typeof e.getModifierState === 'function') setCapsOn(e.getModifierState('CapsLock'));

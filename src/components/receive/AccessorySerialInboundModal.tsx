@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Package, Save, X, Inbox } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -17,6 +17,7 @@ import type {
   ProductDetail,
   VariantResponse,
 } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 const EMPTY_SERIAL: AccessorySerialRow = { imei: '', serialNumber: '' };
 
@@ -92,6 +93,8 @@ export function AccessorySerialInboundModal({
   onClose,
   onDone,
 }: AccessorySerialInboundModalProps) {
+  const draftScope = `receive.accessorySerial:${product.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   useModalChrome(onClose);
   const qc = useQueryClient();
   const activeBranchId = useBranchStore((state) => state.activeBranchId);
@@ -100,16 +103,16 @@ export function AccessorySerialInboundModal({
     ? initialVariant.id
     : (variants.length === 1 ? variants[0].id : '');
 
-  const [variantId, setVariantId] = useState(initialVariantId);
-  const [serialRows, setSerialRows] = useState<AccessorySerialRow[]>([{ ...EMPTY_SERIAL }]);
-  const [acquisitionType, setAcquisitionType] = useState<AcquisitionType>('PURCHASE');
-  const [unitCost, setUnitCost] = useState('');
-  const [purchasedFrom, setPurchasedFrom] = useState('');
-  const [invoiceNo, setInvoiceNo] = useState('');
-  const [warrantyTerms, setWarrantyTerms] = useState('');
-  const [warrantyExpire, setWarrantyExpire] = useState('');
-  const [note, setNote] = useState('');
-  const [lotNo] = useState(createAccessoryLotNo);
+  const [variantId, setVariantId] = useDraftState(`${draftScope}variantId`, initialVariantId);
+  const [serialRows, setSerialRows] = useDraftState<AccessorySerialRow[]>(`${draftScope}serialRows`, [{ ...EMPTY_SERIAL }]);
+  const [acquisitionType, setAcquisitionType] = useDraftState<AcquisitionType>(`${draftScope}acquisitionType`, 'PURCHASE');
+  const [unitCost, setUnitCost] = useDraftState(`${draftScope}unitCost`, '');
+  const [purchasedFrom, setPurchasedFrom] = useDraftState(`${draftScope}purchasedFrom`, '');
+  const [invoiceNo, setInvoiceNo] = useDraftState(`${draftScope}invoiceNo`, '');
+  const [warrantyTerms, setWarrantyTerms] = useDraftState(`${draftScope}warrantyTerms`, '');
+  const [warrantyExpire, setWarrantyExpire] = useDraftState(`${draftScope}warrantyExpire`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
+  const [lotNo] = useDraftState(`${draftScope}lotNo`, createAccessoryLotNo);   // FIX-242: เลขล็อตเดิมหลัง Refresh
 
   const selectedVariant = variants.find((variant) => variant.id === variantId);
   const validSerials = serialRows.map((row) => row.serialNumber.trim()).filter(Boolean);

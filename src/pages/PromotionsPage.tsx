@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Pencil, Plus, Tag, Trash2 } from 'lucide-react';
@@ -8,14 +7,16 @@ import { formatDateTime } from '@/lib/format';
 import { STATUS_LABEL, effectSummary } from '@/lib/promotions';
 import { PromotionFormModal } from '@/components/promotions/PromotionFormModal';
 import type { PromotionResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * โปรโมชันราคารายรุ่น (FIX-217) — ลดราคาสด/ดาวน์/ค่างวด เป็นช่วงเวลา
  * ราคาปกติในตารางไม่ถูกแก้ · POS + เว็บหน้าร้านใช้ราคาโปรเองตอนโปรเริ่ม และกลับราคาปกติเองตอนโปรจบ
  */
 export function PromotionsPage() {
+  const draftScope = 'promotions.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
-  const [modal, setModal] = useState<{ editing: PromotionResponse | null } | null>(null);
+  const [modal, setModal] = useDraftState<{ editing: PromotionResponse | null } | null>(`${draftScope}modal`, null);
   const { data: list = [], isLoading } = useQuery({ queryKey: PROMOTIONS_QUERY_KEY, queryFn: promotionsApi.list });
 
   const remove = useMutation({

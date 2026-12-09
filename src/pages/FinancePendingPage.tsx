@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -8,6 +7,7 @@ import { extractErrorMessage } from '@/api/client';
 import { formatTHB, formatDateTime } from '@/lib/format';
 import { FINANCE_PARTNER_LABEL, FINANCE_STATUS_LABEL } from '@/types/api';
 import type { SalesOrderResponse } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * V31 — หน้ารายการบิลผ่อนกับไฟแนนซ์ที่ยังรอเงินโอนคืน
@@ -19,9 +19,10 @@ import type { SalesOrderResponse } from '@/types/api';
  *      ↓ ไฟแนนซ์ปฏิเสธ   → กดปฏิเสธ → DECLINED (ต้อง refund แยก)
  */
 export function FinancePendingPage() {
+  const draftScope = 'finance.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const [refNo, setRefNo] = useState('');
+  const [confirmingId, setConfirmingId] = useDraftState<string | null>(`${draftScope}confirmingId`, null);
+  const [refNo, setRefNo] = useDraftState(`${draftScope}refNo`, '');
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['finance-pending'],

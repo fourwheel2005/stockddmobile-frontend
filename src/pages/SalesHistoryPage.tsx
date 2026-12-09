@@ -22,6 +22,7 @@ import { returnBadge } from '@/lib/pos/billRefund';
 import { shopDayKey } from '@/lib/datetime';
 import type { FinancePayoutStatus, RepairStatus, RepairTicket, SalesOrderResponse, SalesOrderStatus } from '@/types/api';
 import { FINANCE_PARTNER_LABEL } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 // ─── งานซ่อม (รวมเข้าประวัติการขาย FIX-084) ────────────────────────────
 const REPAIR_STATUS: Record<RepairStatus, { label: string; cls: string }> = {
@@ -85,21 +86,22 @@ const STATUS_LABEL: Record<SalesOrderStatus, string> = {
 };
 
 export function SalesHistoryPage() {
+  const draftScope = 'sales.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   // ทุก role กดได้ แต่ต้องผ่านรหัสความปลอดภัยของร้านเสมอ (FIX-103) — backend บังคับซ้ำอีกชั้น
   const canRefund = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER', 'STAFF'));
   const canEditSaleDate = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER'));
   const [page, setPage] = useState(0);
-  const [status, setStatus] = useState<SalesOrderStatus | ''>('');
-  const [day, setDay] = useState<string | null>(null);   // วันที่เลือกจากปฏิทิน (YYYY-MM-DD)
-  const [search, setSearch] = useState('');              // input ดิบ
-  const [q, setQ] = useState('');                        // debounced → ส่ง query
+  const [status, setStatus] = useDraftState<SalesOrderStatus | ''>(`${draftScope}status`, '');
+  const [day, setDay] = useDraftState<string | null>(`${draftScope}day`, null);   // วันที่เลือกจากปฏิทิน (YYYY-MM-DD)
+  const [search, setSearch] = useDraftState(`${draftScope}search`, '');              // input ดิบ
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');                        // debounced → ส่ง query
   const [printOrder, setPrintOrder] = useState<{
     order: SalesOrderResponse;
     duplicate: boolean;
   } | null>(null);
   // FIX-150: ออกใบกำกับภาษีเต็มรูปแบบ (บิล PAID)
-  const [taxInvoiceFor, setTaxInvoiceFor] = useState<SalesOrderResponse | null>(null);
+  const [taxInvoiceFor, setTaxInvoiceFor] = useDraftState<SalesOrderResponse | null>(`${draftScope}taxInvoiceFor`, null);
   const [shippingLabelFor, setShippingLabelFor] = useState<SalesOrderResponse | null>(null);
   const [dateEditOrder, setDateEditOrder] = useState<SalesOrderResponse | null>(null);
   const [pendingDateEdit, setPendingDateEdit] =

@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { AlertTriangle, Ban, Banknote, Package, Receipt, X } from 'lucide-react';
 import { formatTHB } from '@/lib/format';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import type { SalesOrderResponse } from '@/types/api';
 import { ReturnBatteryField, parseBattery } from '@/components/sales/ReturnBatteryField';
 import { deviceLines } from '@/lib/pos/billRefund';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   order: SalesOrderResponse;
@@ -22,8 +22,10 @@ interface Props {
  * เงินที่ต้องคืนลูกค้า (ถ้ามี) ร้านทำนอกระบบ POS — ระบบไม่ถามวิธีคืนเงินอีกแล้ว
  */
 export function CancelBillModal({ order, onClose, onConfirm, loading, creditNote = false }: Props) {
-  const [reason, setReason] = useState('');
-  const [batteryText, setBatteryText] = useState('');
+  const draftScope = `sales.cancel:${order.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [reason, setReason] = useDraftState(`${draftScope}reason`, '');
+  const [batteryText, setBatteryText] = useDraftState(`${draftScope}batteryText`, '');
   const battery = parseBattery(batteryText);
   // ยกเลิกทั้งบิล = เครื่องที่ลูกค้ายังถืออยู่ทั้งหมดกลับเข้าสต็อก
   const devices = deviceLines(order.items);

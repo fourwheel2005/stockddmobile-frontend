@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, Plus, ScanLine, Save, AlertTriangle, Package, ChevronDown, ChevronRight, BatteryFull, CreditCard, Inbox, Plug } from 'lucide-react';
@@ -28,6 +28,7 @@ import { IMEI_FULL_TOAST_ID, ImeiInput } from '@/components/ImeiInput';
 import { imeiProblem } from '@/lib/imei';
 import { blankRowNumbers, confirmBlankRowsMessage, hasIdentity, placeScannedCodes } from '@/lib/inboundRows';
 import { useScanCatcher } from '@/hooks/useScanCatcher';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 /**
  * ฟอร์มรับเข้า "หนึ่งเดียว" ของสินค้ามือถือ (FIX-112 → FIX-114) — หลายสี/หลายมือ กดบันทึกครั้งเดียว
@@ -115,6 +116,8 @@ export function ProductFastInboundModal(props: ProductFastInboundModalProps) {
 }
 
 function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: ProductFastInboundModalProps) {
+  const draftScope = `receive.device:${product.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   useModalChrome(onClose);
   const qc = useQueryClient();
   // iPad ไม่มี IMEI (FIX-203) → ปิดช่อง IMEI · Serial เป็นช่องหลัก · สแกนลง Serial
@@ -137,19 +140,19 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
   ])).sort();
 
   // ─── ข้อมูลระดับ "ล็อต" (ที่มา/ทุน/เอกสาร/เครือข่าย) — สี/ความจุ/มือ อยู่ที่แถวเครื่อง (FIX-116)
-  const [batchNetwork, setBatchNetwork] = useState(initialVariant?.network ?? '');
-  const [acquisitionType, setAcquisitionType] = useState<AcquisitionType>('PURCHASE');
-  const [unitCost, setUnitCost] = useState('');
-  const [purchasedFrom, setPurchasedFrom] = useState('');   // ซื้อมาจากไหน — ไม่บังคับ (FIX-197)
-  const [invoiceNo, setInvoiceNo] = useState('');
-  const [note, setNote] = useState('');
+  const [batchNetwork, setBatchNetwork] = useDraftState(`${draftScope}batchNetwork`, initialVariant?.network ?? '');
+  const [acquisitionType, setAcquisitionType] = useDraftState<AcquisitionType>(`${draftScope}acquisitionType`, 'PURCHASE');
+  const [unitCost, setUnitCost] = useDraftState(`${draftScope}unitCost`, '');
+  const [purchasedFrom, setPurchasedFrom] = useDraftState(`${draftScope}purchasedFrom`, '');   // ซื้อมาจากไหน — ไม่บังคับ (FIX-197)
+  const [invoiceNo, setInvoiceNo] = useDraftState(`${draftScope}invoiceNo`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
   // แผนผ่อน มือ 1 — ใช้กับ SKU มือ1 ที่ "สร้างใหม่" รอบนี้ (SKU เดิมตั้งที่ปุ่มแก้ไขเหมือนเดิม)
-  const [plans, setPlans] = useState<InstallmentPlan[]>([]);
-  const [plansOpen, setPlansOpen] = useState(false);
+  const [plans, setPlans] = useDraftState<InstallmentPlan[]>(`${draftScope}plans`, []);
+  const [plansOpen, setPlansOpen] = useDraftState(`${draftScope}plansOpen`, false);
 
   // ─── เครื่องรายตัว ──────────────────────────────────────────────────
   // แถวแรก prefill จาก SKU ที่กดมา (ท้ายแถว) หรือความจุเดียวที่รุ่นมี
-  const [rows, setRows] = useState<DeviceRow[]>([{
+  const [rows, setRows] = useDraftState<DeviceRow[]>(`${draftScope}rows`, [{
     ...EMPTY_ROW,
     color: initialVariant?.color ?? '',
     storage: initialVariant?.storage ?? (storageOptions.length === 1 ? storageOptions[0] : ''),
@@ -159,8 +162,8 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
     setRows((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const removeRow = (i: number) => setRows((p) => (p.length > 1 ? p.filter((_, j) => j !== i) : p));
 
-  const [scannerMode, setScannerMode] = useState(false);
-  const [scanText, setScanText] = useState('');
+  const [scannerMode, setScannerMode] = useDraftState(`${draftScope}scannerMode`, false);
+  const [scanText, setScanText] = useDraftState(`${draftScope}scanText`, '');
   const scannerRef = useRef<HTMLInputElement>(null);
   const ingestImeis = (raw: string): number => {
     const tokens = raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useDraftDiscard, useDraftState } from '@/hooks/useDraftState';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Bookmark, PackageCheck, PackagePlus, Pencil, Search, Wallet, X, XCircle } from 'lucide-react';
@@ -143,12 +144,15 @@ function amountError(agreed: number, amount: number): string | null {
 // → แยกช่อง ราคาเต็ม / ดาวน์ / งวด ให้ชัด + เตือนเมื่อราคาตกลงต่ำกว่าราคาเครื่องมาก
 
 // FIX-240: ใบใหม่ไม่มีค่าเริ่มต้น (on = null) — พนักงานต้องเลือกเองว่าซื้อสดหรือผ่อน · แก้ใบเดิม = ตามที่ใบบันทึกไว้
-function usePlanState(init?: { installmentDown: number | null; installmentMonths: number | null; installmentMonthly: number | null }) {
+function usePlanState(
+  init: { installmentDown: number | null; installmentMonths: number | null; installmentMonthly: number | null } | undefined,
+  draftScope: string,   // FIX-242: ร่างอัตโนมัติ — ค่าที่เลือกไว้รอด Refresh
+) {
   const has = init?.installmentMonths != null;
-  const [on, setOn] = useState<boolean | null>(init ? has : null);
-  const [down, setDown] = useState(has && init?.installmentDown != null ? String(init.installmentDown) : '');
-  const [months, setMonths] = useState(has ? String(init!.installmentMonths) : '');
-  const [monthly, setMonthly] = useState(has && init?.installmentMonthly != null ? String(init.installmentMonthly) : '');
+  const [on, setOn] = useDraftState<boolean | null>(`${draftScope}plan.on`, init ? has : null);
+  const [down, setDown] = useDraftState(`${draftScope}plan.down`, has && init?.installmentDown != null ? String(init.installmentDown) : '');
+  const [months, setMonths] = useDraftState(`${draftScope}plan.months`, has ? String(init!.installmentMonths) : '');
+  const [monthly, setMonthly] = useDraftState(`${draftScope}plan.monthly`, has && init?.installmentMonthly != null ? String(init.installmentMonthly) : '');
   const value: DepositPlanInput | null = on ? { down: num(down), months: num(months), monthly: num(monthly) } : null;
   return { on, setOn, down, setDown, months, setMonths, monthly, setMonthly, value };
 }
@@ -244,17 +248,21 @@ function SaleTypeFields({ plan, shopPlans }: { plan: PlanState; shopPlans?: PosI
 // ─── จองเครื่อง (มีเครื่องในร้าน) ──────────────────────────────────────────
 
 export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; onDone?: (d: DeviceDeposit) => void }) {
+  const draftScope = 'deposit.reserve:';   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
-  const [query, setQuery] = useState('');
-  const [device, setDevice] = useState<CartScanResponse | null>(null);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [agreed, setAgreed] = useState('');
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState<DepositMethod>('CASH');
-  const [note, setNote] = useState('');
-  const plan = usePlanState();
-  const [lowPriceOk, setLowPriceOk] = useState(false);
+  const [query, setQuery] = useDraftState(`${draftScope}query`, '');
+  const [device, setDevice] = useDraftState<CartScanResponse | null>(`${draftScope}device`, null);
+  const [customerName, setCustomerName] = useDraftState(`${draftScope}customerName`, '');
+  const [customerPhone, setCustomerPhone] = useDraftState(`${draftScope}customerPhone`, '');
+  const [agreed, setAgreed] = useDraftState(`${draftScope}agreed`, '');
+  const [amount, setAmount] = useDraftState(`${draftScope}amount`, '');
+  const [method, setMethod] = useDraftState<DepositMethod>(`${draftScope}method`, 'CASH');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
+  const plan = usePlanState(undefined, draftScope);
+  const [lowPriceOk, setLowPriceOk] = useDraftState(`${draftScope}lowPriceOk`, false);
 
   const find = useMutation({
     mutationFn: (q: string) => posApi.scan(q),
@@ -283,15 +291,15 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
       toast.success(`จองเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
-      onClose();
+      closeAndDiscard();
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
   return (
-    <Shell title="จองเครื่อง (มีเครื่องในร้าน)" icon={<Bookmark className="h-5 w-5 text-sky-600" />} onClose={onClose}
+    <Shell title="จองเครื่อง (มีเครื่องในร้าน)" icon={<Bookmark className="h-5 w-5 text-sky-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
              <button className="btn-primary" disabled={!!error || save.isPending} title={error ?? undefined}
                      onClick={() => save.mutate()}>{save.isPending ? 'กำลังบันทึก...' : 'รับมัดจำ + จองเครื่อง'}</button>
            </>}>
@@ -328,24 +336,28 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
 // ─── มัดจำสั่งเครื่อง (ยังไม่มีเครื่องในร้าน) ─────────────────────────────────
 
 export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onDone?: (d: DeviceDeposit) => void }) {
+  const draftScope = 'deposit.order:';   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
-  const [productQuery, setProductQuery] = useState('');
+  const [productQuery, setProductQuery] = useDraftState(`${draftScope}productQuery`, '');
   const [products, setProducts] = useState<TradeInProductResponse[]>([]);
-  const [product, setProduct] = useState<TradeInProductResponse | null>(null);
-  const [color, setColor] = useState('');
-  const [storage, setStorage] = useState('');
-  const [condition, setCondition] = useState<SerializedCondition>('NEW');
-  const [imei, setImei] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [agreed, setAgreed] = useState('');
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState<DepositMethod>('CASH');
-  const [expectedDate, setExpectedDate] = useState('');
-  const [note, setNote] = useState('');
-  const [source, setSource] = useState('');
-  const plan = usePlanState();
+  const [product, setProduct] = useDraftState<TradeInProductResponse | null>(`${draftScope}product`, null);
+  const [color, setColor] = useDraftState(`${draftScope}color`, '');
+  const [storage, setStorage] = useDraftState(`${draftScope}storage`, '');
+  const [condition, setCondition] = useDraftState<SerializedCondition>(`${draftScope}condition`, 'NEW');
+  const [imei, setImei] = useDraftState(`${draftScope}imei`, '');
+  const [serialNumber, setSerialNumber] = useDraftState(`${draftScope}serialNumber`, '');
+  const [customerName, setCustomerName] = useDraftState(`${draftScope}customerName`, '');
+  const [customerPhone, setCustomerPhone] = useDraftState(`${draftScope}customerPhone`, '');
+  const [agreed, setAgreed] = useDraftState(`${draftScope}agreed`, '');
+  const [amount, setAmount] = useDraftState(`${draftScope}amount`, '');
+  const [method, setMethod] = useDraftState<DepositMethod>(`${draftScope}method`, 'CASH');
+  const [expectedDate, setExpectedDate] = useDraftState(`${draftScope}expectedDate`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
+  const [source, setSource] = useDraftState(`${draftScope}source`, '');
+  const plan = usePlanState(undefined, draftScope);
 
   useEffect(() => {
     const q = productQuery.trim();
@@ -379,15 +391,15 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
       toast.success(`รับมัดจำสั่งเครื่องแล้ว ${d.depositNo} · มัดจำ ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
-      onClose();
+      closeAndDiscard();
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
   return (
-    <Shell title="มัดจำสั่งเครื่อง (ยังไม่มีในร้าน)" icon={<PackagePlus className="h-5 w-5 text-violet-600" />} onClose={onClose}
+    <Shell title="มัดจำสั่งเครื่อง (ยังไม่มีในร้าน)" icon={<PackagePlus className="h-5 w-5 text-violet-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
              <button className="btn-primary" disabled={!!error || save.isPending} title={error ?? undefined}
                      onClick={() => save.mutate()}>{save.isPending ? 'กำลังบันทึก...' : 'รับมัดจำสั่งเครื่อง'}</button>
            </>}>
@@ -468,31 +480,35 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
 export function DepositArrivalModal({ deposit, onClose, onDone }: {
   deposit: DeviceDeposit; onClose: () => void; onDone?: (d: DeviceDeposit) => void;
 }) {
+  const draftScope = `deposit.arrival:${deposit.id}:`;   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
   const imeiLess = isImeiLessName(deposit.productName);   // iPad ไม่มี IMEI → Serial เป็นช่องหลัก (เหมือนหน้ารับเข้า)
-  const [imei, setImei] = useState(deposit.imei ?? '');
-  const [serialNumber, setSerialNumber] = useState(deposit.serialNumber ?? '');
-  const [color, setColor] = useState(deposit.deviceColor ?? '');
-  const [storage, setStorage] = useState(deposit.deviceStorage ?? '');
-  const [condition, setCondition] = useState<SerializedCondition>(deposit.condition === 'NEW' ? 'NEW' : 'SECOND_HAND');
+  const [imei, setImei] = useDraftState(`${draftScope}imei`, deposit.imei ?? '');
+  const [serialNumber, setSerialNumber] = useDraftState(`${draftScope}serialNumber`, deposit.serialNumber ?? '');
+  const [color, setColor] = useDraftState(`${draftScope}color`, deposit.deviceColor ?? '');
+  const [storage, setStorage] = useDraftState(`${draftScope}storage`, deposit.deviceStorage ?? '');
+  const [condition, setCondition] = useDraftState<SerializedCondition>(`${draftScope}condition`, deposit.condition === 'NEW' ? 'NEW' : 'SECOND_HAND');
   const isSecond = condition !== 'NEW';
-  const [battery, setBattery] = useState('');
-  const [cost, setCost] = useState('');
-  const [sell, setSell] = useState(deposit.condition !== 'NEW' ? String(deposit.agreedPrice) : '');
-  const [modelNumber, setModelNumber] = useState('');
-  const [network, setNetwork] = useState('');
-  const [acq, setAcq] = useState<AcquisitionType>('PURCHASE');
-  const [warrantyTerms, setWarrantyTerms] = useState('');
-  const [warrantyExpire, setWarrantyExpire] = useState('');
-  const [hasBox, setHasBox] = useState(false);
-  const [hasCharger, setHasCharger] = useState(false);
-  const [check, setCheck] = useState(EMPTY_CHECK);   // ผลตรวจสภาพมือสอง (FIX-220)
-  const [images, setImages] = useState<string[]>([]);
-  const [downPayment, setDownPayment] = useState('');
-  const [instPromo, setInstPromo] = useState('');
-  const [instTerms, setInstTerms] = useState<{ months: string; monthly: string; down: string }[]>([]);
-  const [source, setSource] = useState(deposit.sourceName ?? '');
-  const [note, setNote] = useState('');
+  const [battery, setBattery] = useDraftState(`${draftScope}battery`, '');
+  const [cost, setCost] = useDraftState(`${draftScope}cost`, '');
+  const [sell, setSell] = useDraftState(`${draftScope}sell`, deposit.condition !== 'NEW' ? String(deposit.agreedPrice) : '');
+  const [modelNumber, setModelNumber] = useDraftState(`${draftScope}modelNumber`, '');
+  const [network, setNetwork] = useDraftState(`${draftScope}network`, '');
+  const [acq, setAcq] = useDraftState<AcquisitionType>(`${draftScope}acq`, 'PURCHASE');
+  const [warrantyTerms, setWarrantyTerms] = useDraftState(`${draftScope}warrantyTerms`, '');
+  const [warrantyExpire, setWarrantyExpire] = useDraftState(`${draftScope}warrantyExpire`, '');
+  const [hasBox, setHasBox] = useDraftState(`${draftScope}hasBox`, false);
+  const [hasCharger, setHasCharger] = useDraftState(`${draftScope}hasCharger`, false);
+  const [check, setCheck] = useDraftState(`${draftScope}check`, EMPTY_CHECK);   // ผลตรวจสภาพมือสอง (FIX-220)
+  const [images, setImages] = useDraftState<string[]>(`${draftScope}images`, []);
+  const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, '');
+  const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, '');
+  const [instTerms, setInstTerms] = useDraftState<{ months: string; monthly: string; down: string }[]>(`${draftScope}instTerms`, []);
+  const [source, setSource] = useDraftState(`${draftScope}source`, deposit.sourceName ?? '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   const effectiveSerial = (serialNumber.trim() || (imeiLess ? '' : imei)).trim();
   const error = (!imeiLess ? imeiProblem(imei) : null)
@@ -539,15 +555,15 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
       toast.success(`รับเครื่องเข้าสต็อกแล้ว (${d.stockCode ?? d.imei ?? ''}) — กันไว้ให้ ${d.customerName} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`);
       invalidate();
       onDone?.(d);
-      onClose();
+      closeAndDiscard();
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
   return (
-    <Shell title={`เครื่องถึงแล้ว — ${deposit.depositNo}`} icon={<PackageCheck className="h-5 w-5 text-emerald-600" />} onClose={onClose}
+    <Shell title={`เครื่องถึงแล้ว — ${deposit.depositNo}`} icon={<PackageCheck className="h-5 w-5 text-emerald-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
              <button className="btn-primary bg-emerald-600 hover:bg-emerald-700" disabled={!!error || save.isPending}
                      title={error ?? undefined} onClick={() => save.mutate()}>
                {save.isPending ? 'กำลังรับเข้า...' : 'รับเข้าสต็อก + กันไว้ให้ลูกค้า'}
@@ -656,11 +672,15 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
 // ─── รับมัดจำเพิ่ม ────────────────────────────────────────────────────────
 
 export function DepositPaymentModal({ deposit, onClose, onDone }: { deposit: DeviceDeposit; onClose: () => void; onDone?: (d: DeviceDeposit) => void }) {
+  const draftScope = `deposit.payment:${deposit.id}:`;   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
   // FIX-241: เติมยอดคงเหลือให้เอง (ดาวน์ − จ่ายแล้ว · สด = ราคาเต็ม − จ่ายแล้ว) — เดิมช่องว่าง พนักงานต้องคิดเอง
   // เคสจริง DP-20261204-79A2AC: ดาวน์ 12,900 จ่ายแล้ว 1,000 → พิมพ์ 11,900 เอง · แก้ทับได้ถ้ารับไม่เต็ม
-  const [amount, setAmount] = useState(deposit.dueAtSale > 0 ? String(deposit.dueAtSale) : '');
-  const [method, setMethod] = useState<DepositMethod>('CASH');
+  const [amount, setAmount] = useDraftState(`${draftScope}amount`, deposit.dueAtSale > 0 ? String(deposit.dueAtSale) : '');
+  const [method, setMethod] = useDraftState<DepositMethod>(`${draftScope}method`, 'CASH');
   const value = num(amount);
   // FIX-239: ลูกค้าผ่อน รับมัดจำได้ไม่เกินดาวน์ (dueAtSale = ดาวน์ − มัดจำ) · สด = ราคาที่เหลือ
   const calc = depositTopUp(deposit, value);
@@ -668,13 +688,13 @@ export function DepositPaymentModal({ deposit, onClose, onDone }: { deposit: Dev
   const full = calc.due > 0 && value === calc.due;
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.addPayment(deposit.id, value, method),
-    onSuccess: (d) => { toast.success(`รับเพิ่มแล้ว · มัดจำรวม ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); onDone?.(d); onClose(); },
+    onSuccess: (d) => { toast.success(`รับเพิ่มแล้ว · มัดจำรวม ${formatTHB(d.balance)} · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); onDone?.(d); closeAndDiscard(); },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
   return (
-    <Shell title={`รับมัดจำเพิ่ม — ${deposit.depositNo}`} icon={<Wallet className="h-5 w-5 text-emerald-600" />} onClose={onClose}
+    <Shell title={`รับมัดจำเพิ่ม — ${deposit.depositNo}`} icon={<Wallet className="h-5 w-5 text-emerald-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
              <button className="btn-primary" disabled={!!error || save.isPending} title={error ?? undefined} onClick={() => save.mutate()}>บันทึกรับเงิน</button>
            </>}>
       <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
@@ -725,13 +745,17 @@ export function DepositPaymentModal({ deposit, onClose, onDone }: { deposit: Dev
 // ─── ยกเลิก (คืน/ริบมัดจำ) ─────────────────────────────────────────────────
 
 export function DepositCancelModal({ deposit, onClose, onDone }: { deposit: DeviceDeposit; onClose: () => void; onDone?: (d: DeviceDeposit) => void }) {
+  const draftScope = `deposit.cancel:${deposit.id}:`;   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
   // FIX-224: เลือกแบบกดง่าย ๆ — ระบบคิดยอดให้เอง (ค่าเริ่มต้น = คืนเต็ม) · เดิมต้องกรอกยอดเอง "0 = ริบ" ทำให้คืนไม่ครบโดยไม่ตั้งใจ
-  const [mode, setMode] = useState<CancelMode>('FULL');
-  const [partial, setPartial] = useState('');
+  const [mode, setMode] = useDraftState<CancelMode>(`${draftScope}mode`, 'FULL');
+  const [partial, setPartial] = useDraftState(`${draftScope}partial`, '');
   // คืนทางเดียวกับที่ลูกค้าจ่ายมาเป็นค่าเริ่มต้น (รับสด → คืนสด · นอกนั้น → โอนคืน)
-  const [method, setMethod] = useState<'CASH' | 'TRANSFER'>(() => defaultRefundMethod(deposit));
-  const [reason, setReason] = useState('');
+  const [method, setMethod] = useDraftState<'CASH' | 'TRANSFER'>(`${draftScope}method`, () => defaultRefundMethod(deposit));
+  const [reason, setReason] = useDraftState(`${draftScope}reason`, '');
   const [code, setCode] = useState('');
   const plan = cancelPlan(deposit.balance, mode, num(partial));
   const error = plan.error ?? (!code.trim() ? 'กรอกรหัสความปลอดภัยร้าน' : null);
@@ -741,7 +765,7 @@ export function DepositCancelModal({ deposit, onClose, onDone }: { deposit: Devi
       toast.success(`ยกเลิก ${deposit.depositNo} แล้ว · คืน ${formatTHB(plan.refund)}${plan.kept > 0 ? ` · ร้านเก็บไว้ ${formatTHB(plan.kept)}` : ''}`);
       invalidate();
       onDone?.(d);
-      onClose();
+      closeAndDiscard();
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
@@ -753,9 +777,9 @@ export function DepositCancelModal({ deposit, onClose, onDone }: { deposit: Devi
     </button>
   );
   return (
-    <Shell title={`ยกเลิก — ${deposit.depositNo}`} icon={<XCircle className="h-5 w-5 text-rose-600" />} onClose={onClose}
+    <Shell title={`ยกเลิก — ${deposit.depositNo}`} icon={<XCircle className="h-5 w-5 text-rose-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ปิด</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ปิด</button>
              <button className="btn-primary bg-rose-600 hover:bg-rose-700" disabled={!!error || save.isPending}
                      title={error ?? undefined} onClick={() => save.mutate()}>ยืนยันยกเลิก</button>
            </>}>
@@ -801,22 +825,26 @@ export function DepositCancelModal({ deposit, onClose, onDone }: { deposit: Devi
 // ─── แก้ไขใบ (FIX-215) ─────────────────────────────────────────────────────
 
 export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit; onClose: () => void }) {
+  const draftScope = `deposit.edit:${deposit.id}:`;   // FIX-242: ร่างอัตโนมัติ
+  const discardDraft = useDraftDiscard(draftScope);
+  /** ปิดเอง/บันทึกสำเร็จ = ทิ้งร่าง · Refresh ไม่ผ่านตรงนี้ ร่างจึงยังอยู่ */
+  const closeAndDiscard = () => { discardDraft(); onClose(); };
   const invalidate = useInvalidateDeposits();
   const isOrder = deposit.kind === 'ORDER';
   const specEditable = isOrder && deposit.status === 'WAITING_ARRIVAL';   // เครื่องจริงยังไม่มา
-  const [customerName, setCustomerName] = useState(deposit.customerName);
-  const [customerPhone, setCustomerPhone] = useState(deposit.customerPhone ?? '');
-  const [agreed, setAgreed] = useState(String(deposit.agreedPrice));
-  const [note, setNote] = useState(deposit.note ?? '');
-  const [color, setColor] = useState(deposit.deviceColor ?? '');
-  const [storage, setStorage] = useState(deposit.deviceStorage ?? '');
-  const [condition, setCondition] = useState<SerializedCondition>(deposit.condition ?? 'NEW');
-  const [imei, setImei] = useState(deposit.imei ?? '');
-  const [serialNumber, setSerialNumber] = useState(deposit.serialNumber ?? '');
-  const [expectedDate, setExpectedDate] = useState(deposit.expectedDate ?? '');
-  const [source, setSource] = useState(deposit.sourceName ?? '');
-  const plan = usePlanState(deposit);
-  const [lowPriceOk, setLowPriceOk] = useState(false);
+  const [customerName, setCustomerName] = useDraftState(`${draftScope}customerName`, deposit.customerName);
+  const [customerPhone, setCustomerPhone] = useDraftState(`${draftScope}customerPhone`, deposit.customerPhone ?? '');
+  const [agreed, setAgreed] = useDraftState(`${draftScope}agreed`, String(deposit.agreedPrice));
+  const [note, setNote] = useDraftState(`${draftScope}note`, deposit.note ?? '');
+  const [color, setColor] = useDraftState(`${draftScope}color`, deposit.deviceColor ?? '');
+  const [storage, setStorage] = useDraftState(`${draftScope}storage`, deposit.deviceStorage ?? '');
+  const [condition, setCondition] = useDraftState<SerializedCondition>(`${draftScope}condition`, deposit.condition ?? 'NEW');
+  const [imei, setImei] = useDraftState(`${draftScope}imei`, deposit.imei ?? '');
+  const [serialNumber, setSerialNumber] = useDraftState(`${draftScope}serialNumber`, deposit.serialNumber ?? '');
+  const [expectedDate, setExpectedDate] = useDraftState(`${draftScope}expectedDate`, deposit.expectedDate ?? '');
+  const [source, setSource] = useDraftState(`${draftScope}source`, deposit.sourceName ?? '');
+  const plan = usePlanState(deposit, draftScope);
+  const [lowPriceOk, setLowPriceOk] = useDraftState(`${draftScope}lowPriceOk`, false);
   // FIX-241: เครื่องอยู่ในร้านแล้ว → ดึงแผนผ่อนที่ร้านตั้งของเครื่องนี้มาให้กด (แก้ใบที่กรอกดาวน์ผิดช่องได้ในคลิกเดียว)
   const shopItem = useQuery({
     queryKey: ['deposit-cart-item', deposit.id],
@@ -847,14 +875,14 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
       } : {}),
       ...(isOrder ? { source: source.trim() || undefined } : {}),
     }),
-    onSuccess: (d) => { toast.success(`บันทึก ${d.depositNo} แล้ว · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); onClose(); },
+    onSuccess: (d) => { toast.success(`บันทึก ${d.depositNo} แล้ว · วันรับเครื่องจ่าย ${formatTHB(d.dueAtSale)}`); invalidate(); closeAndDiscard(); },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
   return (
-    <Shell title={`แก้ไข — ${deposit.depositNo}`} icon={<Pencil className="h-5 w-5 text-slate-600" />} onClose={onClose}
+    <Shell title={`แก้ไข — ${deposit.depositNo}`} icon={<Pencil className="h-5 w-5 text-slate-600" />} onClose={closeAndDiscard}
            footer={<>
-             <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
+             <button className="btn-secondary" onClick={closeAndDiscard}>ยกเลิก</button>
              <button className="btn-primary" disabled={!!error || save.isPending} title={error ?? undefined}
                      onClick={() => save.mutate()}>{save.isPending ? 'กำลังบันทึก...' : 'บันทึก'}</button>
            </>}>

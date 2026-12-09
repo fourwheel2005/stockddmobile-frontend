@@ -7,9 +7,11 @@ import { BarcodeDisplay } from '@/components/BarcodeDisplay';
 import { LabelsPrintView } from '@/components/LabelsPrintView';
 import { formatTHB, formatDateTime, formatDate } from '@/lib/format';
 import type { WarrantyLookup } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 export function WarrantyPage() {
-  const [query, setQuery] = useState('');
+  const draftScope = 'warranty.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [query, setQuery] = useDraftState(`${draftScope}query`, '');
   const [result, setResult] = useState<WarrantyLookup | null>(null);
   const [loading, setLoading] = useState(false);
 

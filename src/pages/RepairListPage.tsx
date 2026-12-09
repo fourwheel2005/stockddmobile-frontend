@@ -20,6 +20,7 @@ import { buildRepairSlip, type RepairSlipMode } from '@/lib/escpos/repairEscpos'
 import type { PaymentMethod, RepairPartLine, RepairStatus, RepairTicket, UpdateRepairRequest } from '@/types/api';
 import { ImeiInput } from '@/components/ImeiInput';
 import { imeiProblem } from '@/lib/imei';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 const STATUS_TH: Record<RepairStatus, string> = {
   RECEIVED: 'รับเครื่อง',
@@ -53,14 +54,15 @@ const FILTERS: { value: RepairStatus | ''; label: string }[] = [
 ];
 
 export function RepairListPage() {
+  const draftScope = 'repairs.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   // ช่าง (FIX-234): เริ่มซ่อม/ซ่อมเสร็จ/แก้รายละเอียด/ค่าซ่อม — ไม่เห็นมัดจำ ยอดค้าง ค่าช่างนอก ไม่รับคืน/ยกเลิก/พิมพ์
   const isTechnician = useAuthStore((s) => s.user?.role === 'TECHNICIAN');
-  const [statusFilter, setStatusFilter] = useState<RepairStatus | ''>('');
-  const [doneTarget, setDoneTarget] = useState<RepairTicket | null>(null);
-  const [pickupTarget, setPickupTarget] = useState<RepairTicket | null>(null);
-  const [editTarget, setEditTarget] = useState<RepairTicket | null>(null);
-  const [partsTarget, setPartsTarget] = useState<RepairTicket | null>(null);   // FIX-235
+  const [statusFilter, setStatusFilter] = useDraftState<RepairStatus | ''>(`${draftScope}statusFilter`, '');
+  const [doneTarget, setDoneTarget] = useDraftState<RepairTicket | null>(`${draftScope}doneTarget`, null);
+  const [pickupTarget, setPickupTarget] = useDraftState<RepairTicket | null>(`${draftScope}pickupTarget`, null);
+  const [editTarget, setEditTarget] = useDraftState<RepairTicket | null>(`${draftScope}editTarget`, null);
+  const [partsTarget, setPartsTarget] = useDraftState<RepairTicket | null>(`${draftScope}partsTarget`, null);   // FIX-235
   const [printView, setPrintView] = useState<{ ticket: RepairTicket; mode: RepairSlipMode } | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -141,7 +143,7 @@ export function RepairListPage() {
 
   const start = (t: RepairTicket) => update.mutate({ id: t.id, body: { status: 'IN_PROGRESS' } });
   // FIX-207: มีมัดจำ → ต้องเลือกว่าคืนลูกค้า (สด/โอน) หรือร้านเก็บไว้ ไม่ให้เงินค้างในระบบ
-  const [cancelTarget, setCancelTarget] = useState<RepairTicket | null>(null);
+  const [cancelTarget, setCancelTarget] = useDraftState<RepairTicket | null>(`${draftScope}cancelTarget`, null);
   const cancel = (t: RepairTicket) => {
     if (t.depositAmount > 0) { setCancelTarget(t); return; }
     if (window.confirm(`ยกเลิกงานซ่อม ${t.ticketNo}?`)) {
@@ -365,12 +367,14 @@ function DoneDialog({ ticket, technician, pending, onClose, onConfirm }: {
   ticket: RepairTicket; technician: boolean; pending: boolean;
   onClose: () => void; onConfirm: (cost: number, work: string, parts: RepairPartLine[]) => void;
 }) {
+  const draftScope = `repairs.DoneDialog:${ticket.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const original = linesFromTicket(ticket.parts);
-  const [parts, setParts] = useState<RepairPartLine[]>(original);
-  const [partsTotal, setPartsTotal] = useState<number>(ticket.partsTotal ?? 0);
-  const [cost, setCost] = useState<number>(ticket.repairCost || ticket.estimatedCost || 0);
-  const [costTouched, setCostTouched] = useState(false);
-  const [work, setWork] = useState(ticket.workDescription ?? '');
+  const [parts, setParts] = useDraftState<RepairPartLine[]>(`${draftScope}parts`, original);
+  const [partsTotal, setPartsTotal] = useDraftState<number>(`${draftScope}partsTotal`, ticket.partsTotal ?? 0);
+  const [cost, setCost] = useDraftState<number>(`${draftScope}cost`, ticket.repairCost || ticket.estimatedCost || 0);
+  const [costTouched, setCostTouched] = useDraftState(`${draftScope}costTouched`, false);
+  const [work, setWork] = useDraftState(`${draftScope}work`, ticket.workDescription ?? '');
   // FIX-235: ค่าซ่อมตามอะไหล่อัตโนมัติจนกว่าจะพิมพ์เอง
   const onPartsChange = (lines: RepairPartLine[], total: number) => {
     setParts(lines);
@@ -413,9 +417,11 @@ function DoneDialog({ ticket, technician, pending, onClose, onConfirm }: {
 function PartsDialog({ ticket, pending, onClose, onSave }: {
   ticket: RepairTicket; pending: boolean; onClose: () => void; onSave: (parts: RepairPartLine[]) => void;
 }) {
+  const draftScope = `repairs.PartsDialog:${ticket.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const original = linesFromTicket(ticket.parts);
-  const [parts, setParts] = useState<RepairPartLine[]>(original);
-  const [total, setTotal] = useState<number>(ticket.partsTotal ?? 0);
+  const [parts, setParts] = useDraftState<RepairPartLine[]>(`${draftScope}parts`, original);
+  const [total, setTotal] = useDraftState<number>(`${draftScope}total`, ticket.partsTotal ?? 0);
   return (
     <Dialog title={`อะไหล่ที่ใช้ — ${ticket.ticketNo}`} onClose={onClose}>
       <p className="mb-2 text-xs text-slate-500">
@@ -440,7 +446,9 @@ function PickupDialog({ ticket, pending, onClose, onConfirm }: {
   ticket: RepairTicket; pending: boolean;
   onClose: () => void; onConfirm: (method: PaymentMethod) => void;
 }) {
-  const [method, setMethod] = useState<PaymentMethod>('CASH');
+  const draftScope = `repairs.PickupDialog:${ticket.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [method, setMethod] = useDraftState<PaymentMethod>(`${draftScope}method`, 'CASH');
   const settlement = repairPickupSettlement(ticket.repairCost, ticket.depositAmount);
   return (
     <Dialog title={`รับเครื่องคืน — ${ticket.ticketNo}`} onClose={onClose}>
@@ -488,7 +496,9 @@ function EditRepairDialog({ ticket, technician, pending, onClose, onSave }: {
   ticket: RepairTicket; technician: boolean; pending: boolean;
   onClose: () => void; onSave: (body: UpdateRepairRequest) => void;
 }) {
-  const [f, setF] = useState({
+  const draftScope = `repairs.EditRepairDialog:${ticket.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [f, setF] = useDraftState(`${draftScope}f`, {
     customerName: ticket.customerName, customerPhone: ticket.customerPhone ?? '',
     deviceBrand: ticket.deviceBrand ?? '', deviceModel: ticket.deviceModel, deviceColor: ticket.deviceColor ?? '',
     imei: ticket.imei ?? '', serialNumber: ticket.serialNumber ?? '', screenCode: ticket.screenCode ?? '',
@@ -500,7 +510,7 @@ function EditRepairDialog({ ticket, technician, pending, onClose, onSave }: {
     warranty: (ticket.warranty ?? 'NONE') as RepairWarranty,
   });
   // FIX-207: แก้มัดจำ = มีเงินเข้า/ออกจริง → เลือกช่องทาง (ลงเก๊ะ/สมุดเงินงานซ่อม)
-  const [depositMethod, setDepositMethod] = useState<PaymentMethod>('CASH');
+  const [depositMethod, setDepositMethod] = useDraftState<PaymentMethod>(`${draftScope}depositMethod`, 'CASH');
   const delta = depositDelta(ticket.depositAmount, f.depositAmount);
   // FIX-211: IMEI ที่แก้ต้องครบ 15 หลัก (ใบเก่าที่ IMEI ไม่ครบ ยังแก้ช่องอื่นได้)
   const imeiError = (f.imei ?? '') !== (ticket.imei ?? '') ? imeiProblem(f.imei) : null;
@@ -622,7 +632,9 @@ export function CancelDialog({ ticket, pending, onClose, onConfirm }: {
   ticket: RepairTicket; pending: boolean;
   onClose: () => void; onConfirm: (choice: CancelDepositChoice) => void;
 }) {
-  const [choice, setChoice] = useState<CancelDepositChoice>('REFUND_CASH');
+  const draftScope = `repairs.CancelDialog:${ticket.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [choice, setChoice] = useDraftState<CancelDepositChoice>(`${draftScope}choice`, 'REFUND_CASH');
   return (
     <Dialog title={`ยกเลิกงานซ่อม — ${ticket.ticketNo}`} onClose={onClose}>
       <p className="text-sm text-slate-600">

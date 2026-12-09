@@ -20,6 +20,7 @@ import { imeiProblem } from '@/lib/imei';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
 import { checkFormFrom, checkRequest } from '@/lib/deviceCheck';
 import type { SerializedStatus, ServiceState, SerializedItemResponse, SerializedCondition, AcquisitionType, DeviceServiceType, VariantResponse } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   variantId: string;
@@ -554,35 +555,37 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
   onSaved: () => void;
   onConditionMismatch?: (updated: SerializedItemResponse) => void;
 }) {
-  const [imei, setImei] = useState(item.imei ?? '');
-  const [imei2, setImei2] = useState(item.imei2 ?? '');
-  const [serialNumber, setSerialNumber] = useState(item.serialNumber);
-  const [deviceColor, setDeviceColor] = useState(item.deviceColor ?? '');
-  const [modelNumber, setModelNumber] = useState(item.modelNumber ?? '');
-  const [deviceStorage, setDeviceStorage] = useState(item.deviceStorage ?? '');
-  const [deviceNetwork, setDeviceNetwork] = useState(item.deviceNetwork ?? '');
-  const [warrantyTerms, setWarrantyTerms] = useState(item.warrantyTerms ?? '');
-  const [warrantyExpire, setWarrantyExpire] = useState(item.warrantyExpire ? item.warrantyExpire.slice(0, 10) : '');
-  const [battery, setBattery] = useState(item.batteryHealth != null ? String(item.batteryHealth) : '');
-  const [condition, setCondition] = useState<SerializedCondition>(
+  const draftScope = `serial.edit:${item.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [imei, setImei] = useDraftState(`${draftScope}imei`, item.imei ?? '');
+  const [imei2, setImei2] = useDraftState(`${draftScope}imei2`, item.imei2 ?? '');
+  const [serialNumber, setSerialNumber] = useDraftState(`${draftScope}serialNumber`, item.serialNumber);
+  const [deviceColor, setDeviceColor] = useDraftState(`${draftScope}deviceColor`, item.deviceColor ?? '');
+  const [modelNumber, setModelNumber] = useDraftState(`${draftScope}modelNumber`, item.modelNumber ?? '');
+  const [deviceStorage, setDeviceStorage] = useDraftState(`${draftScope}deviceStorage`, item.deviceStorage ?? '');
+  const [deviceNetwork, setDeviceNetwork] = useDraftState(`${draftScope}deviceNetwork`, item.deviceNetwork ?? '');
+  const [warrantyTerms, setWarrantyTerms] = useDraftState(`${draftScope}warrantyTerms`, item.warrantyTerms ?? '');
+  const [warrantyExpire, setWarrantyExpire] = useDraftState(`${draftScope}warrantyExpire`, item.warrantyExpire ? item.warrantyExpire.slice(0, 10) : '');
+  const [battery, setBattery] = useDraftState(`${draftScope}battery`, item.batteryHealth != null ? String(item.batteryHealth) : '');
+  const [condition, setCondition] = useDraftState<SerializedCondition>(`${draftScope}condition`, 
     (item.condition as SerializedCondition) ?? 'SECOND_HAND');
-  const [acquisitionType, setAcquisitionType] = useState<AcquisitionType>(
+  const [acquisitionType, setAcquisitionType] = useDraftState<AcquisitionType>(`${draftScope}acquisitionType`, 
     (item.acquisitionType as AcquisitionType) ?? 'PURCHASE');
-  const [sourceCustomer, setSourceCustomer] = useState(item.sourceCustomer ?? '');
-  const [purchasePrice, setPurchasePrice] = useState(item.purchasePrice != null ? String(item.purchasePrice) : '');
-  const [sellingPrice, setSellingPrice] = useState(item.sellingPrice != null ? String(item.sellingPrice) : '');
-  const [imageUrls, setImageUrls] = useState<string[]>(item.imageUrls ?? []);
+  const [sourceCustomer, setSourceCustomer] = useDraftState(`${draftScope}sourceCustomer`, item.sourceCustomer ?? '');
+  const [purchasePrice, setPurchasePrice] = useDraftState(`${draftScope}purchasePrice`, item.purchasePrice != null ? String(item.purchasePrice) : '');
+  const [sellingPrice, setSellingPrice] = useDraftState(`${draftScope}sellingPrice`, item.sellingPrice != null ? String(item.sellingPrice) : '');
+  const [imageUrls, setImageUrls] = useDraftState<string[]>(`${draftScope}imageUrls`, item.imageUrls ?? []);
   // อุปกรณ์ + ผลตรวจสภาพมือสอง (FIX-220) — โชว์ลูกค้าบนเว็บ
-  const [hasBox, setHasBox] = useState(!!item.hasBox);
-  const [hasCharger, setHasCharger] = useState(!!item.hasCharger);
+  const [hasBox, setHasBox] = useDraftState(`${draftScope}hasBox`, !!item.hasBox);
+  const [hasCharger, setHasCharger] = useDraftState(`${draftScope}hasCharger`, !!item.hasCharger);
   // เดิม "ไม่ระบุ" (null) และไม่ได้แตะ → ไม่ส่ง (กันกลายเป็น "ตัวเครื่องเปล่า" เอง)
-  const [accessoriesTouched, setAccessoriesTouched] = useState(item.hasBox != null || item.hasCharger != null);
-  const [check, setCheck] = useState(() => checkFormFrom(item.inspection));
+  const [accessoriesTouched, setAccessoriesTouched] = useDraftState(`${draftScope}accessoriesTouched`, item.hasBox != null || item.hasCharger != null);
+  const [check, setCheck] = useDraftState(`${draftScope}check`, () => checkFormFrom(item.inspection));
   const isSecondHand = condition !== 'NEW';
   // ผ่อนดาวน์ มือ 2 (รายเครื่อง) — กรอกที่นี่ เว็บหน้าร้านดึงไปแสดง
-  const [downPayment, setDownPayment] = useState(item.downPayment != null ? String(item.downPayment) : '');
-  const [instPromo, setInstPromo] = useState(item.installmentPromo ?? '');
-  const [instTerms, setInstTerms] = useState<{ months: string; monthly: string; down: string }[]>(() => {
+  const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, item.downPayment != null ? String(item.downPayment) : '');
+  const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, item.installmentPromo ?? '');
+  const [instTerms, setInstTerms] = useDraftState<{ months: string; monthly: string; down: string }[]>(`${draftScope}instTerms`, () => {
     try {
       const arr = item.installmentTerms ? JSON.parse(item.installmentTerms) : [];
       return Array.isArray(arr) && arr.length
@@ -856,19 +859,21 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
 /* ─── ประวัติซ่อม/อะไหล่รายเครื่อง (เครื่องมือสอง) ──────────────────────
    ทุกครั้งที่เพิ่ม/ลบ → backend sync refurbCost = ผลรวมค่าซ่อม → ต้นทุนรวมอัปเดตเอง */
 function DeviceServiceLogSection({ serialItemId, canSeeCost }: { serialItemId: string; canSeeCost: boolean }) {
+  const draftScope = `serial.serviceLog:${serialItemId}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const { data: logs = [], isLoading } = useQuery({
     queryKey: ['device-service-logs', serialItemId],
     queryFn: () => inventoryApi.listServiceLogs(serialItemId),
   });
 
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState<DeviceServiceType>('SELF');
-  const [detail, setDetail] = useState('');
-  const [vendorName, setVendorName] = useState('');
-  const [cost, setCost] = useState('');
-  const [servicedAt, setServicedAt] = useState('');
-  const [note, setNote] = useState('');
+  const [open, setOpen] = useDraftState(`${draftScope}open`, false);
+  const [type, setType] = useDraftState<DeviceServiceType>(`${draftScope}type`, 'SELF');
+  const [detail, setDetail] = useDraftState(`${draftScope}detail`, '');
+  const [vendorName, setVendorName] = useDraftState(`${draftScope}vendorName`, '');
+  const [cost, setCost] = useDraftState(`${draftScope}cost`, '');
+  const [servicedAt, setServicedAt] = useDraftState(`${draftScope}servicedAt`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['device-service-logs', serialItemId] });

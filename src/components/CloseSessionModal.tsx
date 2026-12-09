@@ -11,6 +11,7 @@ import { PaymentBreakdownCard } from '@/components/cash/PaymentBreakdownCard';
 import { DrawerReconciliationCard } from '@/components/cash/DrawerReconciliationCard';
 import type { CashSessionResponse } from '@/types/api';
 import { usePrinter } from '@/hooks/usePrinter';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   session: CashSessionResponse;
@@ -20,10 +21,12 @@ interface Props {
 
 /** Modal ปิดเก๊ะ — กรอกเงินจริง · ระบบคำนวณ variance · alert ถ้า >±50 บาท */
 export function CloseSessionModal({ session, onClose, onClosed }: Props) {
+  const draftScope = `cash.close:${session.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const printer = usePrinter();
-  const [actual, setActual] = useState<number | null>(null);
-  const [note, setNote] = useState('');
+  const [actual, setActual] = useDraftState<number | null>(`${draftScope}actual`, null);
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   useModalChrome(onClose);
 
@@ -168,7 +171,7 @@ export function CloseSessionModal({ session, onClose, onClosed }: Props) {
           )}
 
           {/* FIX-158: บังคับตรวจนับสต็อกก่อนปิดร้าน */}
-          <StockCountSection phaseLabel="ก่อนปิดร้าน" onChange={setStockCount} />
+          <StockCountSection phaseLabel="ก่อนปิดร้าน" onChange={setStockCount} draftScope={draftScope} />
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2 border-t bg-slate-50/50 px-5 py-3 rounded-b-xl">

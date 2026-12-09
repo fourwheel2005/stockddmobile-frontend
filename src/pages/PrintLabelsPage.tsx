@@ -7,15 +7,17 @@ import { BarcodeDisplay } from '@/components/BarcodeDisplay';
 import { LabelsPrintView, type LabelItem } from '@/components/LabelsPrintView';
 import { formatTHB } from '@/lib/format';
 import { formatLabelWarrantyLines } from '@/lib/tspl/deviceLabel';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * Lets staff select IMEIs (or SKUs) from inventory and print barcode labels
  * onto A4 paper (24-up). Replaces external barcode generator websites.
  */
 export function PrintLabelsPage() {
-  const [q, setQ] = useState('');
+  const draftScope = 'printLabels.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useDraftState(`${draftScope}copies`, 1);
 
   const { data, isLoading } = useQuery({
     queryKey: ['in-stock-items', q],

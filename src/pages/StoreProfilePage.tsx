@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { type FormEvent } from 'react';
+import { useDraftState } from '@/hooks/useDraftState';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, FileText, PackageCheck, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -57,13 +58,15 @@ function editable(profile: StoreProfile): Draft {
 export function StoreProfilePage() {
   const query = useStoreProfile();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  useEffect(() => { if (query.data) setDraft(editable(query.data)); }, [query.data]);
+  // FIX-242: เก็บเฉพาะช่องที่พนักงานแก้ (ร่าง รอด Refresh) แล้ววางทับข้อมูลจากระบบ
+  // — เดิม setDraft ทุกครั้งที่ข้อมูลร้านโหลดใหม่ (กลับมาที่แท็บ/อีกเครื่องบันทึก) → สิ่งที่พิมพ์ค้างถูกทับหาย
+  const [edits, setEdits, clearEdits] = useDraftState<Partial<Draft>>('store.profile:edits', {});
+  const draft: Draft | null = query.data ? { ...editable(query.data), ...edits } : null;
   const mutation = useMutation({
     mutationFn: storeProfileApi.update,
     onSuccess: (saved) => {
       queryClient.setQueryData(STORE_PROFILE_QUERY_KEY, saved);
-      setDraft(editable(saved));
+      clearEdits();
       toast.success('บันทึกข้อมูลร้านแล้ว');
     },
     onError: (error) => toast.error(extractErrorMessage(error)),
@@ -71,7 +74,7 @@ export function StoreProfilePage() {
   if (query.isError) return <div className="p-8 text-red-600">โหลดข้อมูลร้านไม่สำเร็จ</div>;
   if (query.isLoading || !draft) return <div className="p-8 text-slate-500">กำลังโหลดข้อมูลร้าน...</div>;
   const update = (field: EditableKey, value: string) =>
-    setDraft((current) => current ? { ...current, [field]: value } : current);
+    setEdits((current) => ({ ...current, [field]: value }));
   const submit = (event: FormEvent) => { event.preventDefault(); mutation.mutate(draft); };
   return (
     <form className="mx-auto max-w-6xl space-y-5 p-5 md:p-8" onSubmit={submit}>

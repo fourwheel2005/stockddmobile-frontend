@@ -12,6 +12,7 @@ import { buildTermTable, monthColumns, parseTermTable, type TermTable } from '@/
 import { AddMonthColumn, TermCellInput } from '@/components/products/InstallmentTermCells';
 import { PriceHistoryModal } from '@/components/products/PriceHistoryModal';
 import { RunningPromoBadge, promotionsFor, useRunningPromotions } from '@/components/promotions/RunningPromoBadge';
+import { useDraftState } from '@/hooks/useDraftState';
 
 /**
  * ตารางดาวน์/ผ่อน "มือ 2" ต่อ รุ่น×ความจุ (FIX-123) — แก้ที่นี่ที่เดียว
@@ -30,6 +31,7 @@ interface RowDraft {
 }
 
 export function InstallmentPresetsPage() {
+  const draftScope = 'installmentPresets.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   const runningPromos = useRunningPromotions();   // FIX-217 ป้ายโปร
   const { data: presets = [], isLoading } = useQuery({
@@ -46,7 +48,7 @@ export function InstallmentPresetsPage() {
     [productPage]);
 
   // draft ต่อแถว (แก้แล้วค่อยกดบันทึกทีละแถว — ชัดว่าแถวไหนยังไม่ได้เซฟ)
-  const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
+  const [drafts, setDrafts] = useDraftState<Record<string, RowDraft>>(`${draftScope}drafts`, {});
   const draftOf = (p: InstallmentPresetResponse): RowDraft =>
     drafts[p.id] ?? { cash: p.cashPrice != null ? String(p.cashPrice) : '', down: String(p.downPayment), monthly: parseTermTable(p.installmentTerms), dirty: false };
   const patchDraft = (p: InstallmentPresetResponse, patch: Partial<RowDraft>) =>
@@ -95,14 +97,14 @@ export function InstallmentPresetsPage() {
   };
 
   // ─── เพิ่มแถวใหม่ ───
-  const [newProductId, setNewProductId] = useState('');
-  const [newStorage, setNewStorage] = useState('');
-  const [newDown, setNewDown] = useState('');
-  const [newCash, setNewCash] = useState('');
-  const [newMonthly, setNewMonthly] = useState<TermTable>({});
+  const [newProductId, setNewProductId] = useDraftState(`${draftScope}newProductId`, '');
+  const [newStorage, setNewStorage] = useDraftState(`${draftScope}newStorage`, '');
+  const [newDown, setNewDown] = useDraftState(`${draftScope}newDown`, '');
+  const [newCash, setNewCash] = useDraftState(`${draftScope}newCash`, '');
+  const [newMonthly, setNewMonthly] = useDraftState<TermTable>(`${draftScope}newMonthly`, {});
   const [history, setHistory] = useState<InstallmentPresetResponse | null>(null);
   // คอลัมน์เดือนที่ผู้ใช้เพิ่มเอง (FIX-200) — รวมกับค่าเริ่มต้นและเดือนที่มีในข้อมูล
-  const [extraMonths, setExtraMonths] = useState<number[]>([]);
+  const [extraMonths, setExtraMonths] = useDraftState<number[]>(`${draftScope}extraMonths`, []);
   const MONTH_COLS = monthColumns([...presets.map((p) => draftOf(p).monthly), newMonthly], extraMonths);
   const addRow = () => {
     if (!newProductId) { toast.error('เลือกรุ่นก่อน'); return; }

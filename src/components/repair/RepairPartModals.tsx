@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { History, X } from 'lucide-react';
@@ -10,6 +10,7 @@ import { formatDateTime, formatTHB } from '@/lib/format';
 import { MOVEMENT_LABEL, WARRANTY_PRESETS, laborFromTotal, partLabel, profitOf } from '@/lib/repairParts';
 import { IPHONE_MODEL_SERIES, hasModel } from '@/lib/iphoneModels';
 import type { RepairPart, RepairPartGroup } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 /** หน้าต่างของหน้า "อะไหล่ซ่อม / ค่าแรง" (FIX-235) — ทุกช่องมีคำอธิบายใต้ช่อง */
 
@@ -66,14 +67,16 @@ function useSave<T>(fn: () => Promise<T>, done: string, onDone: () => void) {
 type StartWith = 'STANDARD' | 'COPY' | 'EMPTY';
 
 export function GroupModal({ group, groups, onClose }: { group?: RepairPartGroup; groups: RepairPartGroup[]; onClose: () => void }) {
+  const draftScope = `repairParts.group:${group?.id ?? "new"}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const editing = !!group;
-  const [name, setName] = useState(group?.name ?? '');
-  const [general, setGeneral] = useState(group?.general ?? false);
-  const [note, setNote] = useState(group?.note ?? '');
-  const [startWith, setStartWith] = useState<StartWith>('STANDARD');
+  const [name, setName] = useDraftState(`${draftScope}name`, group?.name ?? '');
+  const [general, setGeneral] = useDraftState(`${draftScope}general`, group?.general ?? false);
+  const [note, setNote] = useDraftState(`${draftScope}note`, group?.note ?? '');
+  const [startWith, setStartWith] = useDraftState<StartWith>(`${draftScope}startWith`, 'STANDARD');
   const models = groups.filter((g) => !g.general);
   const existingNames = groups.filter((g) => g.id !== group?.id).map((g) => g.name);
-  const [copyFrom, setCopyFrom] = useState(models[0]?.id ?? '');
+  const [copyFrom, setCopyFrom] = useDraftState(`${draftScope}copyFrom`, models[0]?.id ?? '');
 
   const save = useSave(
     () => editing
@@ -153,8 +156,10 @@ export function GroupModal({ group, groups, onClose }: { group?: RepairPartGroup
 // ─── เพิ่ม/แก้ชิ้น ─────────────────────────────────────────────────────────
 
 export function PartModal({ part, group, onClose }: { part?: RepairPart; group: RepairPartGroup; onClose: () => void }) {
+  const draftScope = `repairParts.part:${part?.id ?? `new-${group.id}`}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const editing = !!part;
-  const [f, setF] = useState({
+  const [f, setF] = useDraftState(`${draftScope}f`, {
     name: part?.name ?? '', grade: part?.grade ?? '', note: part?.note ?? '',
     cost: part?.cost != null ? String(part.cost) : '', partPrice: part ? String(part.partPrice) : '',
     // FIX-237: ช่างกรอกยอดรวม (ราคาเปลี่ยน) — ค่าแรงคิดให้เอง = ยอดรวม − ราคาอะไหล่
@@ -242,9 +247,11 @@ export function PartModal({ part, group, onClose }: { part?: RepairPart; group: 
 // ─── รับเข้า ──────────────────────────────────────────────────────────────
 
 export function ReceiveModal({ part, groupName, onClose }: { part: RepairPart; groupName: string; onClose: () => void }) {
-  const [qty, setQty] = useState('1');
-  const [unitCost, setUnitCost] = useState(part.cost != null && part.cost > 0 ? String(part.cost) : '');
-  const [note, setNote] = useState('');
+  const draftScope = `repairParts.receive:${part.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [qty, setQty] = useDraftState(`${draftScope}qty`, '1');
+  const [unitCost, setUnitCost] = useDraftState(`${draftScope}unitCost`, part.cost != null && part.cost > 0 ? String(part.cost) : '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
   const qtyOk = Number.isInteger(Number(qty)) && Number(qty) >= 1;
   const save = useSave(
     () => repairPartsApi.receive(part.id, { quantity: Number(qty), unitCost: unitCost.trim() === '' ? undefined : Number(unitCost), note: note.trim() || undefined }),
@@ -277,8 +284,10 @@ export function ReceiveModal({ part, groupName, onClose }: { part: RepairPart; g
 const ADJUST_REASONS = ['นับสต็อกจริง', 'เสียระหว่างซ่อม', 'ของหาย', 'เคลมคืนร้านที่ซื้อ'];
 
 export function AdjustModal({ part, groupName, onClose }: { part: RepairPart; groupName: string; onClose: () => void }) {
-  const [qty, setQty] = useState(String(part.quantity));
-  const [reason, setReason] = useState('');
+  const draftScope = `repairParts.adjust:${part.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [qty, setQty] = useDraftState(`${draftScope}qty`, String(part.quantity));
+  const [reason, setReason] = useDraftState(`${draftScope}reason`, '');
   const qtyOk = Number.isInteger(Number(qty)) && Number(qty) >= 0 && qty.trim() !== '';
   const diff = qtyOk ? Number(qty) - part.quantity : 0;
   const save = useSave(

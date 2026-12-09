@@ -135,41 +135,56 @@ import { changeFromTender, round2, suggestTenders } from '@/lib/pos/tender';
 import type { LucideIcon } from 'lucide-react';
 import { InitialChip, OWNER_CHIP, SHIPPING_PARTNER_CHIP } from '@/components/ui/InitialChip';
 import { ImeiInput } from '@/components/ImeiInput';
+import { useDraftState } from '@/hooks/useDraftState';
+import { draftKey, readDraft, removeDraft, writeDraft } from '@/lib/draft/draftStorage';
 
 export function PosTerminalPage() {
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   // F-03 (FIX-132): idempotency key ต่อ "ตะกร้าปัจจุบัน" — สร้าง lazy ตอน checkout ครั้งแรก,
   // คงเดิมตอน retry (ปิดบิลซ้ำ backend คืนบิลเดิม), เคลียร์เป็น null หลังปิดสำเร็จ → บิลถัดไปได้ key ใหม่.
+  // FIX-242: key ของตะกร้านี้เก็บคู่กับร่างตะกร้า — Refresh ระหว่างกดปิดบิลแล้วกดซ้ำ ได้บิลเดิม ไม่ออกบิลซ้ำ
+  const posUserId = useAuthStore((s) => s.user?.id ?? null);
+  const requestIdKey = draftKey(posUserId, 'pos.clientRequestId');
   const clientRequestIdRef = useRef<string | null>(null);
+  const requestIdLoadedRef = useRef(false);
+  if (!requestIdLoadedRef.current) {
+    requestIdLoadedRef.current = true;
+    const saved = readDraft(requestIdKey);
+    clientRequestIdRef.current = typeof saved === 'string' && saved ? saved : null;
+  }
+  const setClientRequestId = (id: string | null) => {
+    clientRequestIdRef.current = id;
+    if (id) writeDraft(requestIdKey, id); else removeDraft(requestIdKey);
+  };
   const tradeInSearchRequestRef = useRef(0);
   const [scanQuery, setScanQuery] = useState('');
   // เครื่องที่เพิ่งสแกน → โชว์การ์ดรายละเอียด (battery + ประวัติซ่อม/อะไหล่ + ใบรับซ่อม) FIX-103
   const [scannedDevice, setScannedDevice] = useState<ScannedDeviceRef | null>(null);
 
   // ─── เทิร์นเครื่องเก่า (FIX-105) ───
-  const [tradeInEnabled, setTradeInEnabled] = useState(false);
-  const [tradeInOpen, setTradeInOpen] = useState(false);
-  const [tradeInProduct, setTradeInProduct] = useState<TradeInProductResponse | null>(null);
-  const [tradeInModelQuery, setTradeInModelQuery] = useState('');
+  const [tradeInEnabled, setTradeInEnabled] = useDraftState('pos.tradeInEnabled', false);
+  const [tradeInOpen, setTradeInOpen] = useDraftState('pos.tradeInOpen', false);
+  const [tradeInProduct, setTradeInProduct] = useDraftState<TradeInProductResponse | null>('pos.tradeInProduct', null);
+  const [tradeInModelQuery, setTradeInModelQuery] = useDraftState('pos.tradeInModelQuery', '');
   const [tradeInResults, setTradeInResults] = useState<TradeInProductResponse[]>([]);
   const [tradeInSearchState, setTradeInSearchState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [tradeInSearchError, setTradeInSearchError] = useState('');
   const [tradeInSearchRetry, setTradeInSearchRetry] = useState(0);
-  const [tradeInImei, setTradeInImei] = useState('');
-  const [tradeInSerial, setTradeInSerial] = useState('');
-  const [tradeInBattery, setTradeInBattery] = useState('');
-  const [tradeInColor, setTradeInColor] = useState('');
-  const [tradeInStorage, setTradeInStorage] = useState('');
-  const [tradeInValueStr, setTradeInValueStr] = useState('');
-  const [tradeInPayoutMethod, setTradeInPayoutMethod] = useState<PaymentMethod>('CASH');
+  const [tradeInImei, setTradeInImei] = useDraftState('pos.tradeInImei', '');
+  const [tradeInSerial, setTradeInSerial] = useDraftState('pos.tradeInSerial', '');
+  const [tradeInBattery, setTradeInBattery] = useDraftState('pos.tradeInBattery', '');
+  const [tradeInColor, setTradeInColor] = useDraftState('pos.tradeInColor', '');
+  const [tradeInStorage, setTradeInStorage] = useDraftState('pos.tradeInStorage', '');
+  const [tradeInValueStr, setTradeInValueStr] = useDraftState('pos.tradeInValueStr', '');
+  const [tradeInPayoutMethod, setTradeInPayoutMethod] = useDraftState<PaymentMethod>('pos.tradeInPayoutMethod', 'CASH');
   // สภาพเครื่องเทิร์น (FIX-106)
-  const [tiHasBox, setTiHasBox] = useState(false);
-  const [tiHasCharger, setTiHasCharger] = useState(false);
-  const [tiHasWarranty, setTiHasWarranty] = useState(false);
-  const [tiNeedsBattery, setTiNeedsBattery] = useState(false);
-  const [tiNeedsScreen, setTiNeedsScreen] = useState(false);
-  const [tiNote, setTiNote] = useState('');
+  const [tiHasBox, setTiHasBox] = useDraftState('pos.tiHasBox', false);
+  const [tiHasCharger, setTiHasCharger] = useDraftState('pos.tiHasCharger', false);
+  const [tiHasWarranty, setTiHasWarranty] = useDraftState('pos.tiHasWarranty', false);
+  const [tiNeedsBattery, setTiNeedsBattery] = useDraftState('pos.tiNeedsBattery', false);
+  const [tiNeedsScreen, setTiNeedsScreen] = useDraftState('pos.tiNeedsScreen', false);
+  const [tiNote, setTiNote] = useDraftState('pos.tiNote', '');
 
   const resetTradeIn = () => {
     tradeInSearchRequestRef.current += 1;
@@ -199,25 +214,49 @@ export function PosTerminalPage() {
     }
     setTradeInOpen((open) => !open);
   };
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cart, setCart] = useDraftState<CartLine[]>('pos.cart', []);
   // FIX-214: ขายเครื่องที่จอง/วางมัดจำไว้ — หักมัดจำคงเหลือของใบนี้จากยอดที่ต้องจ่าย
-  const [activeDeposit, setActiveDeposit] = useState<DeviceDeposit | null>(null);
+  const [activeDeposit, setActiveDeposit] = useDraftState<DeviceDeposit | null>('pos.activeDeposit', null);
   // FIX-230: เปลี่ยนเครื่อง — คืนรายการจากบิลเดิม เงินที่ตกลงคืนเป็นเครดิตบิลนี้ (ไม่มีเงินออกเก๊ะ)
-  const [activeExchange, setActiveExchange] = useState<{ order: SalesOrderResponse; result: ReturnItemsResult } | null>(null);
+  const [activeExchange, setActiveExchange] = useDraftState<{ order: SalesOrderResponse; result: ReturnItemsResult } | null>('pos.activeExchange', null);
+  // FIX-242: เปิดหน้ามาเจอบิลที่กรอกค้างไว้ก่อน Refresh → บอกพนักงาน + ตรวจใบจองกับระบบอีกรอบ
+  const restoredSaleRef = useRef<boolean | null>(null);
+  if (restoredSaleRef.current === null) restoredSaleRef.current = cart.length > 0 || !!activeDeposit || !!activeExchange;
+  useEffect(() => {
+    if (!restoredSaleRef.current) return;
+    toast('กู้บิลที่กรอกค้างไว้ก่อนรีเฟรชแล้ว — ถ้าไม่ใช้ต่อ กด "เริ่มบิลใหม่" ที่หัวตะกร้า', { id: 'pos-draft-restored', duration: 5000 });
+    const d = activeDeposit;
+    if (!d) return;
+    deviceDepositsApi.get(d.id).then((fresh) => {
+      if (fresh.status === 'READY') { setActiveDeposit(fresh); return; }
+      setCart((prev) => prev.filter((l) => l.serialItemId !== d.serialItemId));
+      setActiveDeposit(null);
+      toast.error(`ใบ ${fresh.depositNo} ${fresh.status === 'COMPLETED' ? 'ขายปิดบิลไปแล้ว' : 'ไม่อยู่ในสถานะพร้อมขาย'}`
+        + ' — เอาออกจากบิลนี้แล้ว ตรวจประวัติการขายก่อนทำรายการต่อ', { duration: 8000 });
+    }).catch(() => { /* เน็ตสะดุด → ใช้ข้อมูลเดิม backend ตรวจอีกชั้นตอนปิดบิล */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [exchangeChoosing, setExchangeChoosing] = useState<{ order: SalesOrderResponse; preselectSerialId?: string | null } | null>(null);
   const [showExchangePicker, setShowExchangePicker] = useState(false);
-  const [showReserve, setShowReserve] = useState(false);
+  const [showReserve, setShowReserve] = useDraftState('pos.showReserve', false);   // FIX-242: Refresh แล้วหน้าต่างที่กรอกค้างเปิดกลับมา
   const depositPrinter = useDepositPrinter();   // FIX-222: ใบรับเงินมัดจำหลังจอง/มัดจำสั่งเครื่อง
-  const [showOrderDeposit, setShowOrderDeposit] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
-  const [paymentRef, setPaymentRef] = useState('');
-  const [cashierProfileId, setCashierProfileId] = useState('');
-  const [discount, setDiscount] = useState<number>(0);
+  const [showOrderDeposit, setShowOrderDeposit] = useDraftState('pos.showOrderDeposit', false);   // FIX-242: Refresh แล้วหน้าต่างที่กรอกค้างเปิดกลับมา
+  const [paymentMethod, setPaymentMethod] = useDraftState<PaymentMethod>('pos.paymentMethod', 'CASH');
+  const [paymentRef, setPaymentRef] = useDraftState('pos.paymentRef', '');
+  const [cashierProfileId, setCashierProfileId] = useDraftState('pos.cashierProfileId', '');
+  const [discount, setDiscount] = useDraftState<number>('pos.discount', 0);
   // FIX-156: เงินที่ลูกค้ายื่น (string กัน float ตั้งแต่ต้นทาง) — reset เมื่อเปลี่ยนวิธีจ่าย/ปิดบิลสำเร็จ
-  const [tenderText, setTenderText] = useState('');
-  useEffect(() => { setTenderText(''); }, [paymentMethod]);
-  const [vatRate, setVatRate] = useState<number>(0); // % (0 = ไม่คิด VAT)
-  const [note, setNote] = useState('');
+  const [tenderText, setTenderText] = useDraftState('pos.tenderText', '');
+  // เปลี่ยนวิธีจ่าย → ล้างเงินที่ลูกค้ายื่น · ไม่ล้างตอนเปิดหน้า (FIX-242: ค่าที่กู้จากร่างต้องอยู่ครบ)
+  const tenderMethodRef = useRef(paymentMethod);
+  useEffect(() => {
+    if (tenderMethodRef.current === paymentMethod) return;
+    tenderMethodRef.current = paymentMethod;
+    setTenderText('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentMethod]);
+  const [vatRate, setVatRate] = useDraftState<number>('pos.vatRate', 0); // % (0 = ไม่คิด VAT)
+  const [note, setNote] = useDraftState('pos.note', '');
   const [lastBill, setLastBill] = useState<SalesOrderResponse | null>(null);
   const [receiptToPrint, setReceiptToPrint] = useState<{
     order: SalesOrderResponse;
@@ -226,41 +265,41 @@ export function PosTerminalPage() {
   // FIX-150: ออกใบกำกับภาษีเต็มรูปแบบจากบิลที่เพิ่งปิด
   const [taxInvoiceFor, setTaxInvoiceFor] = useState<SalesOrderResponse | null>(null);
   const [shippingLabelFor, setShippingLabelFor] = useState<SalesOrderResponse | null>(null);
-  const [documentMode, setDocumentMode] = useState<SaleDocumentMode>('RECEIPT');
-  const [taxDetailsOpen, setTaxDetailsOpen] = useState(false);
-  const [taxInvoiceDraft, setTaxInvoiceDraft] = useState<IssueTaxInvoiceRequest>({
+  const [documentMode, setDocumentMode] = useDraftState<SaleDocumentMode>('pos.documentMode', 'RECEIPT');
+  const [taxDetailsOpen, setTaxDetailsOpen] = useDraftState('pos.taxDetailsOpen', false);
+  const [taxInvoiceDraft, setTaxInvoiceDraft] = useDraftState<IssueTaxInvoiceRequest>('pos.taxInvoiceDraft', {
     buyerType: 'INDIVIDUAL', customerName: '', customerAddress: '',
   });
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useDraftState<Customer | null>('pos.customer', null);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [showImeiPicker, setShowImeiPicker] = useState(false);
   const [showLookup, setShowLookup] = useState(false);
-  const [showRepair, setShowRepair] = useState(false);
+  const [showRepair, setShowRepair] = useDraftState('pos.showRepair', false);   // FIX-242: Refresh แล้วหน้าต่างที่กรอกค้างเปิดกลับมา
   const [repairToPrint, setRepairToPrint] = useState<RepairTicket | null>(null);
 
   // ─── Installment-only state ─────────────────────────────────────────
-  const [installmentMonths, setInstallmentMonths] = useState<number>(6);
-  const [installmentMonthly, setInstallmentMonthly] = useState<number>(0);  // ค่างวด/เดือน ที่พนักงานกำหนด
-  const [installmentMonthlyTouched, setInstallmentMonthlyTouched] = useState(false);  // พนักงานแก้ค่างวดเองแล้ว (กัน auto ทับ)
-  const [downAmount, setDownAmount] = useState<number>(0);
+  const [installmentMonths, setInstallmentMonths] = useDraftState<number>('pos.installmentMonths', 6);
+  const [installmentMonthly, setInstallmentMonthly] = useDraftState<number>('pos.installmentMonthly', 0);  // ค่างวด/เดือน ที่พนักงานกำหนด
+  const [installmentMonthlyTouched, setInstallmentMonthlyTouched] = useDraftState('pos.installmentMonthlyTouched', false);  // พนักงานแก้ค่างวดเองแล้ว (กัน auto ทับ)
+  const [downAmount, setDownAmount] = useDraftState<number>('pos.downAmount', 0);
   // FIX-226: จ่ายงวดแรกพร้อมดาวน์ในบิลเดียว (ปกติ = ดาวน์อย่างเดียว) — ไม่ต้องออกบิลค่างวดแยก
-  const [payFirstInstallment, setPayFirstInstallment] = useState(false);
+  const [payFirstInstallment, setPayFirstInstallment] = useDraftState('pos.payFirstInstallment', false);
   // ยอดรับวันนี้ (ดาวน์ + อุปกรณ์เสริม) ลูกค้าจ่ายเป็นเงินโอนเท่าไหร่ · ที่เหลือ = เงินสด (FIX-097)
-  const [payTransfer, setPayTransfer] = useState<number>(0);
+  const [payTransfer, setPayTransfer] = useDraftState<number>('pos.payTransfer', 0);
 
   // ─── รับชำระค่างวด (สด/โอน — FIX-194) — ออกบิลไม่ตัดสต็อก (FIX-085) ────────────
-  const [collectOpen, setCollectOpen] = useState(false);
-  const [collectAmount, setCollectAmount] = useState<number>(0);
-  const [collectName, setCollectName] = useState('');
-  const [collectPhone, setCollectPhone] = useState('');
-  const [collectNote, setCollectNote] = useState('');
-  const [collectMethod, setCollectMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
-  const [collectReference, setCollectReference] = useState('');
+  const [collectOpen, setCollectOpen] = useDraftState('pos.collectOpen', false);
+  const [collectAmount, setCollectAmount] = useDraftState<number>('pos.collectAmount', 0);
+  const [collectName, setCollectName] = useDraftState('pos.collectName', '');
+  const [collectPhone, setCollectPhone] = useDraftState('pos.collectPhone', '');
+  const [collectNote, setCollectNote] = useDraftState('pos.collectNote', '');
+  const [collectMethod, setCollectMethod] = useDraftState<'CASH' | 'TRANSFER'>('pos.collectMethod', 'CASH');
+  const [collectReference, setCollectReference] = useDraftState('pos.collectReference', '');
   // Finance partner state — ซ่อนชั่วคราว (ร้านผ่อนเอง). เก็บใน git history เผื่ออนาคต.
   // const [financePartner, setFinancePartner] = useState<FinancePartner | ''>('');
 
   // ─── MIXED split state (V31) ────────────────────────────────────────
-  const [mixedSplit, setMixedSplit] = useState<PaymentSplit>({
+  const [mixedSplit, setMixedSplit] = useDraftState<PaymentSplit>('pos.mixedSplit', {
     cash: 0, transfer: 0, card: 0, qr: 0,
   });
 
@@ -268,23 +307,23 @@ export function PosTerminalPage() {
   const [slips, setSlips] = useState<SlipEntry[]>([]);
 
   // ─── Walk-in customer (พิมพ์สด ไม่ต้องมีในระบบ) ─────────────────────
-  const [walkInName, setWalkInName] = useState('');
-  const [walkInPhone, setWalkInPhone] = useState('');
+  const [walkInName, setWalkInName] = useDraftState('pos.walkInName', '');
+  const [walkInPhone, setWalkInPhone] = useDraftState('pos.walkInPhone', '');
 
   // ─── Shipping / channel ─────────────────────────────────────────────
-  const [orderChannel, setOrderChannel] = useState<OrderChannel>('WALK_IN');
-  const [shippingFee, setShippingFee] = useState<number>(0);
-  const [shippingPartner, setShippingPartner] = useState<ShippingPartner | ''>('');
-  const [shippingRecipientName, setShippingRecipientName] = useState('');
-  const [shippingRecipientPhone, setShippingRecipientPhone] = useState('');
-  const [shippingAddress, setShippingAddress] = useState('');
-  const [printShippingLabelAfterCheckout, setPrintShippingLabelAfterCheckout] = useState(false);
-  const [shippingFeeGrandpa, setShippingFeeGrandpa] = useState<number>(0);
-  const [shippingFeeGrandma, setShippingFeeGrandma] = useState<number>(0);
+  const [orderChannel, setOrderChannel] = useDraftState<OrderChannel>('pos.orderChannel', 'WALK_IN');
+  const [shippingFee, setShippingFee] = useDraftState<number>('pos.shippingFee', 0);
+  const [shippingPartner, setShippingPartner] = useDraftState<ShippingPartner | ''>('pos.shippingPartner', '');
+  const [shippingRecipientName, setShippingRecipientName] = useDraftState('pos.shippingRecipientName', '');
+  const [shippingRecipientPhone, setShippingRecipientPhone] = useDraftState('pos.shippingRecipientPhone', '');
+  const [shippingAddress, setShippingAddress] = useDraftState('pos.shippingAddress', '');
+  const [printShippingLabelAfterCheckout, setPrintShippingLabelAfterCheckout] = useDraftState('pos.printShippingLabelAfterCheckout', false);
+  const [shippingFeeGrandpa, setShippingFeeGrandpa] = useDraftState<number>('pos.shippingFeeGrandpa', 0);
+  const [shippingFeeGrandma, setShippingFeeGrandma] = useDraftState<number>('pos.shippingFeeGrandma', 0);
   // การ์ดลูกค้า/จัดส่ง — ยุบไว้ default (หน้าร้านเงินสดไม่ต้องใช้) · กดเปิดเองได้
-  const [custCardOpen, setCustCardOpen] = useState(false);
-  const [shipCardOpen, setShipCardOpen] = useState(false);
-  const [showOwnerShip, setShowOwnerShip] = useState(false);
+  const [custCardOpen, setCustCardOpen] = useDraftState('pos.custCardOpen', false);
+  const [shipCardOpen, setShipCardOpen] = useDraftState('pos.shipCardOpen', false);
+  const [showOwnerShip, setShowOwnerShip] = useDraftState('pos.showOwnerShip', false);   // FIX-242: Refresh แล้วหน้าต่างที่กรอกค้างเปิดกลับมา
   const [showOpenSession, setShowOpenSession] = useState(false);
   const [showPrinterSettings, setShowPrinterSettings] = useState(false);
   const [showQuickReprint, setShowQuickReprint] = useState(false);
@@ -434,7 +473,7 @@ export function PosTerminalPage() {
       const [deposit, item] = await Promise.all([deviceDepositsApi.get(depositId), posApi.depositCartItem(depositId)]);
       if (cart.length > 0 && !confirm('ล้างตะกร้าปัจจุบัน แล้วขายเครื่องของใบจอง/มัดจำนี้?')) return;
       setCart([]);
-      clientRequestIdRef.current = null;
+      setClientRequestId(null);
       addToCart(item);
       setActiveDeposit(deposit);
       if (!customer) {
@@ -681,6 +720,45 @@ export function PosTerminalPage() {
     setTaxDetailsOpen(true);
   };
 
+  /** ล้างบิลที่กำลังทำทั้งหมด (หลังปิดบิลสำเร็จ / กด "เริ่มบิลใหม่") — ร่างที่เก็บไว้ถูกลบตามไปด้วย (FIX-242) */
+  function resetSale() {
+    setClientRequestId(null);   // F-03: บิลถัดไปได้ idempotency key ใหม่
+    setScannedDevice(null);              // FIX-146: การ์ดเครื่องที่สแกนไม่ค้างหลังปิดบิล (เคยต้องกด X เอง)
+    setCart([]);
+    setActiveDeposit(null);   // FIX-214
+    setActiveExchange(null);
+    setCustomer(null);
+    setDiscount(0);
+    setTenderText('');   // FIX-156: กันยอดรับเงินค้างข้ามบิล
+    setPaymentRef('');
+    setNote('');
+    setDownAmount(0);
+    setPayFirstInstallment(false);   // FIX-226: บิลถัดไปกลับเป็นดาวน์อย่างเดียว
+    setPayTransfer(0);
+    // ผ่อน — reset ให้บิลถัดไปเริ่มใหม่ (กันค่างวด/เดือนของลูกค้าคนก่อนค้างมา)
+    setInstallmentMonths(6);
+    setInstallmentMonthly(0);
+    setInstallmentMonthlyTouched(false);
+    // setFinancePartner(''); — ซ่อนชั่วคราว
+    setMixedSplit({ cash: 0, transfer: 0, card: 0, qr: 0 });
+    setVatRate(0);
+    setDocumentMode('RECEIPT');
+    setTaxInvoiceDraft({ buyerType: 'INDIVIDUAL', customerName: '', customerAddress: '' });
+    setWalkInName('');
+    setWalkInPhone('');
+    setOrderChannel('WALK_IN');
+    setShippingFee(0);
+    setShippingPartner('');
+    setShippingRecipientName('');
+    setShippingRecipientPhone('');
+    setShippingAddress('');
+    setPrintShippingLabelAfterCheckout(false);
+    setShippingFeeGrandpa(0);
+    setShippingFeeGrandma(0);
+    resetTradeIn();
+    clearSlips();
+  }
+
   const checkout = useMutation({
     mutationFn: () => {
       const isInstallment = paymentMethod === 'INSTALLMENT';
@@ -690,9 +768,10 @@ export function PosTerminalPage() {
       const effTransfer = r2(Math.min(payTransferClamped, payNetToday));
       const effCash = r2(payNetToday - effTransfer);   // QA FIX-151: กัน float noise ชน @Digits → 400
       // idempotency: gen ครั้งแรกของตะกร้านี้ · retry ใช้ key เดิม (ยังไม่ success จึงยังไม่ถูกเคลียร์)
-      if (!clientRequestIdRef.current) clientRequestIdRef.current = newRequestId();
+      const requestId = clientRequestIdRef.current ?? newRequestId();
+      if (requestId !== clientRequestIdRef.current) setClientRequestId(requestId);
       return posApi.checkout({
-        clientRequestId: clientRequestIdRef.current,
+        clientRequestId: requestId,
         depositId: activeDeposit?.id,   // FIX-214
         // FIX-230: เปลี่ยนเครื่อง — backend รับคืนจากบิลเดิมใน transaction เดียวกับการปิดบิลนี้
         exchange: activeExchange ? {
@@ -797,53 +876,19 @@ export function PosTerminalPage() {
       if (printShippingLabelAfterCheckout) {
         documentPrint.finally(() => setShippingLabelFor(order)).catch(() => undefined);
       }
-      clientRequestIdRef.current = null;   // F-03: บิลถัดไปได้ idempotency key ใหม่
-      setScannedDevice(null);              // FIX-146: การ์ดเครื่องที่สแกนไม่ค้างหลังปิดบิล (เคยต้องกด X เอง)
-      setCart([]);
       if (activeDeposit) qc.invalidateQueries({ queryKey: ['device-deposits'] });
-      setActiveDeposit(null);   // FIX-214
       if (activeExchange) {     // FIX-230: บิลเดิมเปลี่ยนสถานะ/สต็อกเครื่องเก่ากลับเข้า
         qc.invalidateQueries({ queryKey: ['order-detail'] });
         qc.invalidateQueries({ queryKey: ['scan-detail'] });
       }
-      setActiveExchange(null);
-      setCustomer(null);
-      setDiscount(0);
-      setTenderText('');   // FIX-156: กันยอดรับเงินค้างข้ามบิล
-      setPaymentRef('');
-      setNote('');
-      setDownAmount(0);
-      setPayFirstInstallment(false);   // FIX-226: บิลถัดไปกลับเป็นดาวน์อย่างเดียว
-      setPayTransfer(0);
-      // ผ่อน — reset ให้บิลถัดไปเริ่มใหม่ (กันค่างวด/เดือนของลูกค้าคนก่อนค้างมา)
-      setInstallmentMonths(6);
-      setInstallmentMonthly(0);
-      setInstallmentMonthlyTouched(false);
-      // setFinancePartner(''); — ซ่อนชั่วคราว
-      setMixedSplit({ cash: 0, transfer: 0, card: 0, qr: 0 });
-      setVatRate(0);
-      setDocumentMode('RECEIPT');
-      setTaxInvoiceDraft({ buyerType: 'INDIVIDUAL', customerName: '', customerAddress: '' });
-      setWalkInName('');
-      setWalkInPhone('');
-      setOrderChannel('WALK_IN');
-      setShippingFee(0);
-      setShippingPartner('');
-      setShippingRecipientName('');
-      setShippingRecipientPhone('');
-      setShippingAddress('');
-      setPrintShippingLabelAfterCheckout(false);
-      setShippingFeeGrandpa(0);
-      setShippingFeeGrandma(0);
-      resetTradeIn();
-      clearSlips();
+      resetSale();
       qc.invalidateQueries({ queryKey: ['cash-session'] });
       inputRef.current?.focus();
     },
     onError: (e) => {
       const msg = extractErrorMessage(e);
       // FIX-147 (QA D3): key ถูกใช้กับบิลอื่นไปแล้ว → ต้องได้ key ใหม่ ไม่งั้นปิดบิลไม่ได้ถาวรจน refresh
-      if (msg.includes('IDEMPOTENCY_KEY_REUSED')) clientRequestIdRef.current = null;
+      if (msg.includes('IDEMPOTENCY_KEY_REUSED')) setClientRequestId(null);
       toast.error(msg);
     },
   });
@@ -1559,6 +1604,12 @@ export function PosTerminalPage() {
         <div className="card-header flex items-center gap-2">
           <ShoppingCart className="h-5 w-5" />
           <span>สรุปรายการสินค้าในบิล ({cart.length} รายการ)</span>
+          {(cart.length > 0 || activeDeposit || activeExchange || customer || walkInName.trim() || tradeInEnabled) && (
+            <button type="button" className="ml-auto text-xs font-semibold text-rose-700 hover:underline"
+                    onClick={() => { if (confirm('ล้างบิลที่กำลังทำทั้งหมด (สินค้า ลูกค้า การชำระ เทิร์น) แล้วเริ่มบิลใหม่?')) resetSale(); }}>
+              เริ่มบิลใหม่
+            </button>
+          )}
         </div>
         {activeExchange && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-200 bg-brand-50 px-4 py-2.5 text-sm">

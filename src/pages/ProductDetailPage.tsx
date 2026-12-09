@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus, X, ArrowDownToLine, Copy, FolderOpen, PackageOpen, Pencil, Trash2, Smartphone, BatteryMedium, Info, Store, TriangleAlert, Wallet } from 'lucide-react';
 import { SecurityCodeModal } from '@/components/SecurityCodeModal';
@@ -20,15 +21,17 @@ import { PromoTag } from '@/components/promotions/PromoTag';
 import { checkSummary } from '@/lib/deviceCheck';
 import { parsePlans, serializePlans, type InstallmentPlan } from '@/lib/installment';
 import type { CreateVariantRequest, VariantResponse, ProductDetail, SerializedItemResponse } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [showAddVariant, setShowAddVariant] = useState(false);
-  const [editingVariant, setEditingVariant] = useState<VariantResponse | null>(null);
+  const draftScope = `product.page:${id ?? ''}:`;   // FIX-242: หน้าต่างที่กรอกค้างเปิดกลับมาหลัง Refresh
+  const [showAddVariant, setShowAddVariant] = useDraftState(`${draftScope}showAddVariant`, false);
+  const [editingVariant, setEditingVariant] = useDraftState<VariantResponse | null>(`${draftScope}editingVariant`, null);
   const [serialsVariant, setSerialsVariant] = useState<VariantResponse | null>(null);
-  const [receiveVariant, setReceiveVariant] = useState<VariantResponse | null>(null);  // รับเข้าในหน้านี้เลย (FIX-087)
-  const [receiveProduct, setReceiveProduct] = useState(false);   // รับเข้าระดับรุ่น — หลายสี/มือ ครั้งเดียว (FIX-112)
-  const [editingProduct, setEditingProduct] = useState(false);
+  const [receiveVariant, setReceiveVariant] = useDraftState<VariantResponse | null>(`${draftScope}receiveVariant`, null);  // รับเข้าในหน้านี้เลย (FIX-087)
+  const [receiveProduct, setReceiveProduct] = useDraftState(`${draftScope}receiveProduct`, false);   // รับเข้าระดับรุ่น — หลายสี/มือ ครั้งเดียว (FIX-112)
+  const [editingProduct, setEditingProduct] = useDraftState(`${draftScope}editingProduct`, false);
   const canEdit = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER'));
   const isAdmin = useAuthStore((s) => s.hasRole('ADMIN'));
   const qc = useQueryClient();
@@ -620,15 +623,17 @@ function AddVariantModal({ productId, editVariant, onClose }: {
   productId: string;
   editVariant?: VariantResponse; onClose: () => void;
 }) {
+  const draftScope = `product.variant:${productId}:${editVariant?.id ?? 'new'}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const isEdit = !!editVariant;
   // รูป variant (หลายรูป) — มือ 1 เว็บอ่านรูปจาก variant (FIX-046)
-  const [variantImages, setVariantImages] = useState<string[]>(
+  const [variantImages, setVariantImages] = useDraftState<string[]>(`${draftScope}variantImages`, 
     editVariant?.imageUrls?.length ? editVariant.imageUrls
       : (editVariant?.imageUrl ? [editVariant.imageUrl] : []));
   // ผ่อนดาวน์ มือ 1 (ต่อรุ่น+ความจุ) — แผนหลายแบบ (ปุ่มเลือก) · เว็บหน้าร้านดึงไปแสดง
   // bridge: ถ้ายังไม่มี installmentPlans แต่มี field เก่า → แปลงเป็น 1 แผนให้อัตโนมัติ
-  const [plans, setPlans] = useState<InstallmentPlan[]>(() => parsePlans(
+  const [plans, setPlans] = useDraftState<InstallmentPlan[]>(`${draftScope}plans`, () => parsePlans(
     editVariant?.installmentPlans,
     {
       downPayment: editVariant?.downPayment,
@@ -636,7 +641,7 @@ function AddVariantModal({ productId, editVariant, onClose }: {
       installmentPromo: editVariant?.installmentPromo,
     },
   ));
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<CreateVariantRequest>({
+  const variantForm = useForm<CreateVariantRequest>({
     defaultValues: isEdit ? {
       sku: editVariant!.sku,
       color: editVariant!.color ?? '', storage: editVariant!.storage ?? '',
@@ -645,6 +650,8 @@ function AddVariantModal({ productId, editVariant, onClose }: {
       reorderPoint: editVariant!.reorderPoint, imageUrl: editVariant!.imageUrl ?? '',
     } : { reorderPoint: 5, costPrice: 0, sellingPrice: 0 },
   });
+  const { register, handleSubmit, watch, formState: { errors } } = variantForm;
+  useFormDraft(variantForm, `${draftScope}form`);   // FIX-242: ค่าในฟอร์มรอด Refresh
 
   // Live profit calculation
   const cost = Number(watch('costPrice')) || 0;
@@ -855,13 +862,15 @@ function AddVariantModal({ productId, editVariant, onClose }: {
 
 /* ─── แก้ไขข้อมูลรุ่น (Product) ──────────────────────────────────────── */
 function EditProductModal({ product, onClose }: { product: ProductDetail; onClose: () => void }) {
+  const draftScope = `product.edit:${product.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: categoriesApi.list });
-  const [name, setName] = useState(product.name);
-  const [brand, setBrand] = useState(product.brand);
-  const [modelNumber, setModelNumber] = useState(product.modelNumber ?? '');
-  const [categoryId, setCategoryId] = useState(product.category.id);
-  const [active, setActive] = useState(product.active);
+  const [name, setName] = useDraftState(`${draftScope}name`, product.name);
+  const [brand, setBrand] = useDraftState(`${draftScope}brand`, product.brand);
+  const [modelNumber, setModelNumber] = useDraftState(`${draftScope}modelNumber`, product.modelNumber ?? '');
+  const [categoryId, setCategoryId] = useDraftState(`${draftScope}categoryId`, product.category.id);
+  const [active, setActive] = useDraftState(`${draftScope}active`, product.active);
 
   const flatCats = (categories ?? []).flatMap((c) => [
     { id: c.id, label: c.name },

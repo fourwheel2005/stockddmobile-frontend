@@ -14,6 +14,7 @@ import {
 } from '@/lib/promotions';
 import type { PosInstallmentPlan, PromoAdjust, PromotionPreview, PromotionResponse } from '@/types/api';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 const ADJUSTS: PromoAdjust[] = ['NONE', 'AMOUNT_OFF', 'PERCENT_OFF', 'SET'];
 
@@ -22,9 +23,11 @@ const ADJUSTS: PromoAdjust[] = ['NONE', 'AMOUNT_OFF', 'PERCENT_OFF', 'SET'];
  * มือ 1: รุ่น × ความจุ × สี (ไม่เลือกสี = ทุกสี) · มือ 2: รุ่น × ความจุ × เครื่อง (ไม่เลือก = ทุกเครื่อง)
  */
 export function PromotionFormModal({ editing, onClose }: { editing: PromotionResponse | null; onClose: () => void }) {
+  const draftScope = `promotions.form:${editing?.id ?? 'new'}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   useModalChrome(onClose);
   const qc = useQueryClient();
-  const [form, setForm] = useState<PromotionForm>(() => (editing ? formFromPromotion(editing) : emptyPromotionForm()));
+  const [form, setForm] = useDraftState<PromotionForm>(`${draftScope}form`, () => (editing ? formFromPromotion(editing) : emptyPromotionForm()));
   const [preview, setPreview] = useState<PromotionPreview | null>(null);
   const set = (patch: Partial<PromotionForm>) => { setForm((f) => ({ ...f, ...patch })); setPreview(null); };
 

@@ -1,15 +1,17 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Plus, X, Users, Search } from 'lucide-react';
 import { customersApi } from '@/api/customers';
 import { extractErrorMessage } from '@/api/client';
 import type { CustomerRequest } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 export function CustomersPage() {
-  const [q, setQ] = useState('');
-  const [showModal, setShowModal] = useState(false);
+  const draftScope = 'customers.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
+  const [showModal, setShowModal] = useDraftState(`${draftScope}showModal`, false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['customers', q],
@@ -78,7 +80,11 @@ export function CustomersPage() {
 
 function CreateCustomerModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const { register, handleSubmit, formState: { errors } } = useForm<CustomerRequest>();
+  const customerForm = useForm<CustomerRequest>();
+  const { register, handleSubmit, formState: { errors } } = customerForm;
+  // FIX-242: ฟอร์มลูกค้าใหม่รอด Refresh · ปิดหน้าต่าง/บันทึกแล้ว = ทิ้งร่าง
+  useFormDraft(customerForm, 'customers.create:form');
+  useDraftLifetime('customers.create:');
 
   const create = useMutation({
     mutationFn: customersApi.create,

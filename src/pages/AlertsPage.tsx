@@ -6,6 +6,7 @@ import { alertsApi } from '@/api/alerts';
 import { extractErrorMessage } from '@/api/client';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type { AlertStatus } from '@/types/api';
+import { useDraftState } from '@/hooks/useDraftState';
 
 const STATUS_BADGE: Record<AlertStatus, string> = {
   ACTIVE: 'badge-amber',
@@ -14,8 +15,9 @@ const STATUS_BADGE: Record<AlertStatus, string> = {
 };
 
 export function AlertsPage() {
+  const draftScope = 'alerts.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
-  const [status, setStatus] = useState<AlertStatus>('ACTIVE');
+  const [status, setStatus] = useDraftState<AlertStatus>(`${draftScope}status`, 'ACTIVE');
   const [page, setPage] = useState(0);
 
   const { data, isLoading } = useQuery({

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, Truck, Info } from 'lucide-react';
@@ -6,6 +5,7 @@ import { cashRegisterApi } from '@/api/cashRegister';
 import { extractErrorMessage } from '@/api/client';
 import { formatTHB } from '@/lib/format';
 import { InitialChip, OWNER_CHIP } from '@/components/ui/InitialChip';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 /**
  * บันทึก "ค่าส่งที่ตา/ยายสำรองจ่าย" แบบไม่ต้องมีการขาย
@@ -13,9 +13,11 @@ import { InitialChip, OWNER_CHIP } from '@/components/ui/InitialChip';
  * ขึ้น owner ledger (ร้านติดหนี้ตา/ยาย) + นับเป็นรายจ่ายค่าส่งในรายงานกำไร.
  */
 export function OwnerShippingModal({ onClose }: { onClose: () => void }) {
-  const [grandpa, setGrandpa] = useState<number>(0);
-  const [grandma, setGrandma] = useState<number>(0);
-  const [note, setNote] = useState('');
+  const draftScope = 'pos.ownerShipping:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
+  const [grandpa, setGrandpa] = useDraftState<number>(`${draftScope}grandpa`, 0);
+  const [grandma, setGrandma] = useDraftState<number>(`${draftScope}grandma`, 0);
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   const total = grandpa + grandma;
 

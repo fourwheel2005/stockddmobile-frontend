@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Banknote, Info, PackageOpen, Repeat, X } from 'lucide-react';
 import { formatTHB } from '@/lib/format';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
@@ -10,6 +10,7 @@ import {
 import { ACQ_INFO } from '@/lib/acquisition';
 import { useBranchStore } from '@/stores/branchStore';
 import type { ReturnItemLine, ReturnItemsRequest, SalesOrderResponse } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 type ReturnAcquisition = NonNullable<ReturnItemsRequest['acquisitionType']>;
 
@@ -41,16 +42,18 @@ export function ReturnItemsModal({ order, mode, preselectSerialId, onClose, onCo
   onClose: () => void;
   onConfirm: (result: ReturnItemsResult) => void;
 }) {
+  const draftScope = `sales.return:${mode}:${order.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   useModalChrome(onClose);
   const exchange = mode === 'EXCHANGE';
   const installment = order.paymentMethod === 'INSTALLMENT';
-  const [sel, setSel] = useState<ReturnSelection>(() => defaultSelection(order, preselectSerialId));
-  const [amountText, setAmountText] = useState(() => String(defaultRefund(order, defaultSelection(order, preselectSerialId), mode)));
-  const [amountTouched, setAmountTouched] = useState(false);
-  const [reason, setReason] = useState('');
-  const [batteryText, setBatteryText] = useState('');
-  const [buyback, setBuyback] = useState<BuybackInput>({});
-  const [acquisition, setAcquisition] = useState<ReturnAcquisition>('RETURN_CREDIT');
+  const [sel, setSel] = useDraftState<ReturnSelection>(`${draftScope}sel`, () => defaultSelection(order, preselectSerialId));
+  const [amountText, setAmountText] = useDraftState(`${draftScope}amountText`, () => String(defaultRefund(order, defaultSelection(order, preselectSerialId), mode)));
+  const [amountTouched, setAmountTouched] = useDraftState(`${draftScope}amountTouched`, false);
+  const [reason, setReason] = useDraftState(`${draftScope}reason`, '');
+  const [batteryText, setBatteryText] = useDraftState(`${draftScope}batteryText`, '');
+  const [buyback, setBuyback] = useDraftState<BuybackInput>(`${draftScope}buyback`, {});
+  const [acquisition, setAcquisition] = useDraftState<ReturnAcquisition>(`${draftScope}acquisition`, 'RETURN_CREDIT');
   const activeBranchId = useBranchStore((st) => st.activeBranchId);
   const costRequired = buybackRequired(order);
 

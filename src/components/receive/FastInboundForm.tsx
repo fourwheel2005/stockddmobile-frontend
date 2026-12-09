@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Package, Plus, Minus, ArrowLeft, Save, AlertTriangle, ImageIcon } from 'lucide-react';
@@ -9,6 +9,7 @@ import { formatTHB } from '@/lib/format';
 import { ACQ_INFO, ACQ_ORDER } from '@/lib/acquisition';
 import { PurchaseSourcePicker } from '@/components/receive/PurchaseSourcePicker';
 import type { AcquisitionType, VariantResponse } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   variant: VariantResponse;
@@ -21,14 +22,16 @@ interface Props {
  * มือถือ (serialized) ไม่ใช้ฟอร์มนี้แล้ว — FastInboundModal ส่งไปฟอร์มรวมระดับรุ่นแทน
  */
 export function FastInboundForm({ variant, onBack, onDone }: Props) {
+  const draftScope = `receive.bulk:${variant.id}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
 
-  const [qty, setQty] = useState<number>(0);
-  const [acquisitionType, setAcquisitionType] = useState<AcquisitionType>('PURCHASE');
-  const [unitCost, setUnitCost] = useState<string>('');
-  const [purchasedFrom, setPurchasedFrom] = useState('');   // ซื้อมาจากไหน — ไม่บังคับ (FIX-197)
-  const [invoiceNo, setInvoiceNo] = useState('');
-  const [note, setNote] = useState('');
+  const [qty, setQty] = useDraftState<number>(`${draftScope}qty`, 0);
+  const [acquisitionType, setAcquisitionType] = useDraftState<AcquisitionType>(`${draftScope}acquisitionType`, 'PURCHASE');
+  const [unitCost, setUnitCost] = useDraftState<string>(`${draftScope}unitCost`, '');
+  const [purchasedFrom, setPurchasedFrom] = useDraftState(`${draftScope}purchasedFrom`, '');   // ซื้อมาจากไหน — ไม่บังคับ (FIX-197)
+  const [invoiceNo, setInvoiceNo] = useDraftState(`${draftScope}invoiceNo`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   // ─── Cost warning ──────────────────────────────────────────────
   const unitCostNum = Number(unitCost);

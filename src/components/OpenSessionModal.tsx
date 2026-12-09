@@ -9,6 +9,7 @@ import { parseServerDateTime } from '@/lib/datetime';
 import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { useBranchStore } from '@/stores/branchStore';
 import { StockCountSection, type StockCountPayload } from '@/components/cash/StockCountSection';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
   onOpened?: () => void;
@@ -25,6 +26,8 @@ const DEFAULT_OPENING_FLOAT = 5000;
  * เด้งอัตโนมัติเมื่อ login วันแรกที่ยังไม่มี active session.
  */
 export function OpenSessionModal({ onOpened, onClose }: Props) {
+  const draftScope = 'cash.open:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   // เงินทอนตั้งต้นมาตรฐานของร้าน — ตั้งที่ backend (app.cash.default-opening-float) เพื่อให้
   // เปลี่ยนได้โดยไม่ต้อง deploy หน้าจอ · โหลดไม่ทัน/ล้มเหลว → fallback ค่าเดียวกัน (FIX-100)
@@ -33,8 +36,8 @@ export function OpenSessionModal({ onOpened, onClose }: Props) {
     queryFn: () => cashRegisterApi.defaults(),
     staleTime: 60 * 60 * 1000,
   });
-  const [openingFloat, setOpeningFloat] = useState<number | null>(null);
-  const [note, setNote] = useState('');
+  const [openingFloat, setOpeningFloat] = useDraftState<number | null>(`${draftScope}openingFloat`, null);
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
   // FIX-158: ตรวจนับสต็อกเปิดร้าน — null = ยังกรอกไม่ครบ (บล็อกปุ่ม)
   const [stockCount, setStockCount] = useState<StockCountPayload | null>(null);
   const effectiveFloat = openingFloat ?? Number(defaults?.defaultOpeningFloat ?? DEFAULT_OPENING_FLOAT);
@@ -135,7 +138,7 @@ export function OpenSessionModal({ onOpened, onClose }: Props) {
           </div>
 
           {/* FIX-158: บังคับตรวจนับสต็อกก่อนเปิดร้าน */}
-          <StockCountSection phaseLabel="เปิดร้าน" onChange={setStockCount} />
+          <StockCountSection phaseLabel="เปิดร้าน" onChange={setStockCount} draftScope={draftScope} />
         </div>
 
         <div className="flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-slate-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-5">

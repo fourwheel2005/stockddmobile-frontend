@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { ArrowLeftRight, Plus, X, Check, Search, Printer } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useBranchStore } from '@/stores/branchStore';
 import { useAuthStore } from '@/stores/authStore';
 import { formatDateTime } from '@/lib/format';
 import type { TransferStatus, SerializedItemResponse, Transfer } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 /** สร้าง ESC/POS ใบโอนสาขา (Thai CP874 = codepage 26 เหมือนใบเสร็จ) */
 function buildTransferSlip(t: Transfer): Uint8Array {
@@ -50,10 +51,11 @@ const STATUS_LABEL: Record<TransferStatus, { text: string; cls: string }> = {
 };
 
 export function TransfersPage() {
+  const draftScope = 'transfers.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
   const isManager = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER'));
-  const [filter, setFilter] = useState<TransferStatus | ''>('');
-  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useDraftState<TransferStatus | ''>(`${draftScope}filter`, '');
+  const [creating, setCreating] = useDraftState(`${draftScope}creating`, false);
 
   const { data: transfers, isLoading } = useQuery({
     queryKey: ['transfers', filter],
@@ -158,12 +160,17 @@ export function TransfersPage() {
 }
 
 function CreateTransferModal({ onClose }: { onClose: () => void }) {
+  const draftScope = 'transfers.create:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const activeBranchId = useBranchStore((s) => s.activeBranchId);
-  const [toBranchId, setToBranchId] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [q, setQ] = useState('');
-  const [note, setNote] = useState('');
+  const [toBranchId, setToBranchId] = useDraftState(`${draftScope}toBranchId`, '');
+  // FIX-242: เครื่องที่ติ๊กเลือกไว้รอด Refresh (เก็บเป็นรายการ id — Set แปลงเป็น JSON ไม่ได้)
+  const [selectedIds, setSelectedIds] = useDraftState<string[]>(`${draftScope}selected`, []);
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const setSelected = (next: (s: Set<string>) => Set<string>) => setSelectedIds((ids) => [...next(new Set(ids))]);
+  const [q, setQ] = useDraftState(`${draftScope}q`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
   const { data: branches } = useQuery({ queryKey: ['branches', 'active'], queryFn: () => branchesApi.list(false) });
   const { data: devices } = useQuery({

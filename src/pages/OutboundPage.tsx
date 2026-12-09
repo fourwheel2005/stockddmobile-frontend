@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { ArrowUpFromLine, Plus, Trash2 } from 'lucide-react';
@@ -6,15 +5,17 @@ import { productsApi } from '@/api/products';
 import { inventoryApi } from '@/api/inventory';
 import { extractErrorMessage } from '@/api/client';
 import { formatNumber, formatTHB } from '@/lib/format';
+import { useDraftState } from '@/hooks/useDraftState';
 
 export function OutboundPage() {
+  const draftScope = 'outbound.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const qc = useQueryClient();
-  const [productId, setProductId] = useState('');
-  const [variantId, setVariantId] = useState('');
-  const [quantity, setQuantity] = useState(1);
-  const [referenceNo, setReferenceNo] = useState('');
-  const [note, setNote] = useState('');
-  const [identifiers, setIdentifiers] = useState<string[]>(['']);
+  const [productId, setProductId] = useDraftState(`${draftScope}productId`, '');
+  const [variantId, setVariantId] = useDraftState(`${draftScope}variantId`, '');
+  const [quantity, setQuantity] = useDraftState(`${draftScope}quantity`, 1);
+  const [referenceNo, setReferenceNo] = useDraftState(`${draftScope}referenceNo`, '');
+  const [note, setNote] = useDraftState(`${draftScope}note`, '');
+  const [identifiers, setIdentifiers] = useDraftState<string[]>(`${draftScope}identifiers`, ['']);
 
   const products = useQuery({
     queryKey: ['products', 'all-for-select'],

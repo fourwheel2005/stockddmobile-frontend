@@ -1,18 +1,19 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Building2, Plus, Pencil, X, Info } from 'lucide-react';
 import { branchesApi } from '@/api/branches';
 import { extractErrorMessage } from '@/api/client';
 import type { Branch, BranchRequest } from '@/types/api';
+import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 export function BranchesPage() {
+  const draftScope = 'branches.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const { data: branches, isLoading } = useQuery({
     queryKey: ['branches', 'all'],
     queryFn: () => branchesApi.list(true),
   });
-  const [editing, setEditing] = useState<Branch | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useDraftState<Branch | null>(`${draftScope}editing`, null);
+  const [creating, setCreating] = useDraftState(`${draftScope}creating`, false);
 
   return (
     <div className="space-y-4">
@@ -77,9 +78,11 @@ export function BranchesPage() {
 }
 
 function BranchModal({ branch, onClose }: { branch: Branch | null; onClose: () => void }) {
+  const draftScope = `branches.form:${branch?.id ?? 'new'}:`;   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
+  useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const isEdit = !!branch;
-  const [form, setForm] = useState<BranchRequest>({
+  const [form, setForm] = useDraftState<BranchRequest>(`${draftScope}form`, {
     code: branch?.code ?? '',
     name: branch?.name ?? '',
     address: branch?.address ?? '',
