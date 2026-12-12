@@ -35,6 +35,7 @@ import { monthsOfPlan, pickInstallmentDefaults, planLabel, plansForCart } from '
 import { PaymentSplitEditor, validateSplit } from '@/components/pos/PaymentSplitEditor';
 import { SaleDocumentSelector, type SaleDocumentMode } from '@/components/pos/SaleDocumentSelector';
 import { CashierPicker } from '@/components/pos/CashierPicker';
+import { InstallmentCollectionCard } from '@/components/pos/InstallmentCollectionCard';
 import { LatestBillActions } from '@/components/pos/LatestBillActions';
 import { DailyStockBalanceCard } from '@/components/pos/DailyStockBalanceCard';
 import { ShippingLabelModal } from '@/components/ShippingLabelModal';
@@ -288,13 +289,6 @@ export function PosTerminalPage() {
   const [payTransfer, setPayTransfer] = useDraftState<number>('pos.payTransfer', 0);
 
   // ─── รับชำระค่างวด (สด/โอน — FIX-194) — ออกบิลไม่ตัดสต็อก (FIX-085) ────────────
-  const [collectOpen, setCollectOpen] = useDraftState('pos.collectOpen', false);
-  const [collectAmount, setCollectAmount] = useDraftState<number>('pos.collectAmount', 0);
-  const [collectName, setCollectName] = useDraftState('pos.collectName', '');
-  const [collectPhone, setCollectPhone] = useDraftState('pos.collectPhone', '');
-  const [collectNote, setCollectNote] = useDraftState('pos.collectNote', '');
-  const [collectMethod, setCollectMethod] = useDraftState<'CASH' | 'TRANSFER'>('pos.collectMethod', 'CASH');
-  const [collectReference, setCollectReference] = useDraftState('pos.collectReference', '');
   // Finance partner state — ซ่อนชั่วคราว (ร้านผ่อนเอง). เก็บใน git history เผื่ออนาคต.
   // const [financePartner, setFinancePartner] = useState<FinancePartner | ''>('');
 
@@ -893,41 +887,20 @@ export function PosTerminalPage() {
     },
   });
 
-  // รับชำระค่างวด (เงินสด) — ออกบิลไม่ตัดสต็อก + auto-print (FIX-085)
-  const collectInstallment = useMutation({
-    mutationFn: () => posApi.collectInstallment({
-      amount: collectAmount,
-      customerId: customer?.id,
-      customerName: !customer && collectName.trim() ? collectName.trim() : undefined,
-      customerPhone: !customer && collectPhone.trim() ? collectPhone.trim() : undefined,
-      note: collectNote.trim() || undefined,
-      branchId: useBranchStore.getState().activeBranchId ?? undefined,
-      cashierProfileId,
-      paymentMethod: collectMethod,
-      paymentReference: collectMethod === 'TRANSFER' ? (collectReference.trim() || undefined) : undefined,
-    }),
-    onSuccess: (order) => {
-      toast.success(`ออกบิลค่างวด ${order.billNo} · ${formatTHB(order.grandTotal)}${collectMethod === 'TRANSFER' ? ' (โอน)' : ''}`);
-      qc.invalidateQueries({ queryKey: ['sales-orders'] });
-      qc.invalidateQueries({ queryKey: ['cash-session'] });
-      setReceiptToPrint(null);
-      setLastBill(order);
-      printer.printReceipt(order.id, {
-        openDrawer: true,
-        browserPrint: ({ duplicate }) => printReceiptInBrowser({ order, duplicate }),
-      }).catch((e) => {
-        console.error('Auto-print (ค่างวด) failed:', e);
-      });
-      setCollectAmount(0);
-      setCollectName('');
-      setCollectPhone('');
-      setCollectNote('');
-      setCollectReference('');
-      setCollectOpen(false);
-      inputRef.current?.focus();
-    },
-    onError: (e) => toast.error(extractErrorMessage(e)),
-  });
+  // รับชำระค่างวด — ออกบิลไม่ตัดสต็อก + auto-print (FIX-085) · การ์ดอยู่ใน InstallmentCollectionCard (FIX-244)
+  const onInstallmentCollected = (order: SalesOrderResponse) => {
+    qc.invalidateQueries({ queryKey: ['sales-orders'] });
+    qc.invalidateQueries({ queryKey: ['cash-session'] });
+    setReceiptToPrint(null);
+    setLastBill(order);
+    printer.printReceipt(order.id, {
+      openDrawer: true,
+      browserPrint: ({ duplicate }) => printReceiptInBrowser({ order, duplicate }),
+    }).catch((e) => {
+      console.error('Auto-print (ค่างวด) failed:', e);
+    });
+    inputRef.current?.focus();
+  };
 
   // สลิปโอน: ยกเลิกการบังคับแนบสลิป + เอาช่องอัปโหลดออกทุกวิธีจ่าย — ร้านไม่เช็กสลิปแล้ว (FIX-141)
 
@@ -1169,83 +1142,16 @@ export function PosTerminalPage() {
               );
             })()}
 
-            {/* รับชำระค่างวด (สด/โอน — FIX-194) — ออกบิลไม่ตัดสต็อก · ไม่ผูกงวดผ่อน (FIX-085) */}
+            {/* รับชำระค่างวด (สด/โอน — FIX-194) — ผูกสัญญาผ่อน + เงินทอน (FIX-244) */}
             {(paymentMethod === 'CASH' || paymentMethod === 'TRANSFER') && (
-              <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/50">
-                {!collectOpen ? (
-                  <button type="button"
-                          onClick={() => { setCollectMethod(paymentMethod === 'TRANSFER' ? 'TRANSFER' : 'CASH'); setCollectOpen(true); }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-emerald-800 hover:bg-emerald-100/60">
-                    <span className="text-lg"><Receipt className="inline h-4 w-4 align-[-2px]" /></span> รับชำระค่างวด (ลูกค้าจ่ายค่างวด สด/โอน)
-                    <ChevronDown className="ml-auto h-4 w-4" />
-                  </button>
-                ) : (
-                  <div className="space-y-2 p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-emerald-800">
-                        <Receipt className="inline h-4 w-4 align-[-2px]" /> รับชำระค่างวด ({collectMethod === 'CASH' ? 'เงินสด' : 'เงินโอน'})
-                      </span>
-                      <button type="button" onClick={() => setCollectOpen(false)}
-                              className="text-slate-400 hover:text-slate-600"><ChevronUp className="h-4 w-4" /></button>
-                    </div>
-                    <p className="text-[11px] leading-tight text-slate-500">
-                      ออกบิล/ใบเสร็จรับค่างวด <strong>ไม่ตัดสต็อก</strong> · ไม่ต้องมีสินค้าในตะกร้า · ไม่ผูกกับตารางงวดผ่อน
-                    </p>
-                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="วิธีรับค่างวด">
-                      <button type="button" role="radio" aria-checked={collectMethod === 'CASH'}
-                              onClick={() => setCollectMethod('CASH')}
-                              className={`rounded-md border px-3 py-1.5 text-sm ${collectMethod === 'CASH'
-                                ? 'border-emerald-500 bg-white font-semibold text-emerald-800' : 'border-slate-200 text-slate-600'}`}>
-                        <Banknote className="inline h-4 w-4 align-[-2px]" /> เงินสด (เข้าเก๊ะ)
-                      </button>
-                      <button type="button" role="radio" aria-checked={collectMethod === 'TRANSFER'}
-                              onClick={() => setCollectMethod('TRANSFER')}
-                              className={`rounded-md border px-3 py-1.5 text-sm ${collectMethod === 'TRANSFER'
-                                ? 'border-sky-500 bg-white font-semibold text-sky-800' : 'border-slate-200 text-slate-600'}`}>
-                        <Landmark className="inline h-4 w-4 align-[-2px]" /> โอน (ไม่แตะเงินสด)
-                      </button>
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-slate-500">ยอดค่างวดที่รับ (บาท)</label>
-                      <input type="number" inputMode="numeric" min={0} className="input text-right text-lg font-bold"
-                             placeholder="0"
-                             value={collectAmount || ''} onChange={(e) => setCollectAmount(Number(e.target.value) || 0)} />
-                    </div>
-                    {collectMethod === 'TRANSFER' && (
-                      <input className="input" placeholder="เลขอ้างอิงสลิป (ถ้ามี)"
-                             value={collectReference} onChange={(e) => setCollectReference(e.target.value)} />
-                    )}
-                    {customer ? (
-                      <div className="rounded bg-white/70 px-2 py-1 text-xs text-slate-600">
-                        ลูกค้า: <strong>{customer.name}</strong>{customer.phone ? ` · ${customer.phone}` : ''}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <input className="input" placeholder="ชื่อลูกค้า (ถ้ามี)"
-                               value={collectName} onChange={(e) => setCollectName(e.target.value)} />
-                        <input className="input" placeholder="เบอร์โทร (ถ้ามี)"
-                               value={collectPhone} onChange={(e) => setCollectPhone(e.target.value)} />
-                      </div>
-                    )}
-                    <input className="input" placeholder="หมายเหตุ เช่น งวดที่ 3 / iPhone 13"
-                           value={collectNote} onChange={(e) => setCollectNote(e.target.value)} />
-                    <CashierPicker selectedId={cashierProfileId} onSelect={setCashierProfileId} compact />
-                    {!hasOpenSession && (
-                      <div className="rounded bg-amber-100 px-2 py-1 text-[11px] text-amber-800">
-                        <TriangleAlert className="inline h-3.5 w-3.5 align-[-2px]" /> ต้องเปิดเก๊ะเงินสดก่อนถึงจะออกบิลได้ (ยอดโอนก็ต้องลง audit ของกะ)
-                      </div>
-                    )}
-                    <button type="button"
-                            disabled={collectAmount <= 0 || !hasOpenSession || !cashierProfileId || collectInstallment.isPending}
-                            onClick={() => collectInstallment.mutate()}
-                            className="btn-primary w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">
-                      {collectInstallment.isPending
-                        ? 'กำลังออกบิล...'
-                        : `ออกบิลค่างวด${collectMethod === 'TRANSFER' ? 'โอน' : 'สด'} + พิมพ์ ${collectAmount > 0 ? `(${formatTHB(collectAmount)})` : ''}`}
-                    </button>
-                  </div>
-                )}
-              </div>
+              <InstallmentCollectionCard
+                initialMethod={paymentMethod === 'TRANSFER' ? 'TRANSFER' : 'CASH'}
+                customer={customer}
+                cashierProfileId={cashierProfileId}
+                setCashierProfileId={setCashierProfileId}
+                hasOpenSession={hasOpenSession}
+                onCollected={onInstallmentCollected}
+              />
             )}
 
             {/* V31 — MIXED split editor */}

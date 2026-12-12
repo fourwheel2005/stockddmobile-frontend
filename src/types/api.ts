@@ -1879,3 +1879,43 @@ export interface RepairPartRequest {
   initialQuantity?: number;
   warranty?: string;
 }
+
+/** สัญญาผ่อนหน้าร้าน (= บิลขายแบบผ่อน) พร้อมยอดจ่ายแล้ว/คงเหลือ (FIX-244) */
+export interface InstallmentAccount {
+  orderId: string;
+  billNo: string;
+  soldAt: string | null;
+  customerId: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  device: string | null;
+  imei: string | null;
+  /** false = บิลไม่มีค่างวด/จำนวนงวด → ยอดต่างๆ เป็น null กรอกเอง */
+  computable: boolean;
+  monthly: number | null;
+  months: number | null;
+  financed: number | null;
+  firstPaid: number | null;
+  paid: number | null;
+  installmentsPaid: number | null;
+  installmentsLeft: number | null;
+  nextNo: number | null;
+  remaining: number | null;
+  /** ยอดให้ครบงวดถัดไป 1 งวด (หักที่จ่ายไว้บางส่วนแล้ว) */
+  dueNow: number | null;
+  closed: boolean;
+  /** บิลค่างวดเก่าเบอร์เดียวกันที่ยังไม่ผูกสัญญา — ยอด "จ่ายแล้ว" ยังไม่นับ */
+  unlinkedCount: number;
+  unlinkedTotal: number;
+  payments: InstallmentCollectionLine[];
+}
+
+export interface InstallmentCollectionLine {
+  orderId: string;
+  billNo: string;
+  paidAt: string | null;
+  amount: number;
+  paymentMethod: string | null;
+  status: string | null;
+  note: string | null;
+}

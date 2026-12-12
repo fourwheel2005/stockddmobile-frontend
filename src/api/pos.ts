@@ -5,6 +5,7 @@ import type {
   CheckoutRequest,
   DailyStockBalance,
   InStockItem,
+  InstallmentAccount,
   PageResponse,
   SalesDayCount,
   SalesOrderResponse,
@@ -53,7 +54,15 @@ export const posApi = {
       params: { q, page, size },
     }).then((r) => r.data),
 
-  /** รับชำระค่างวด (สด หรือ โอน — FIX-194) — ออกบิลโดยไม่ตัดสต็อก, ไม่ผูกตารางงวดผ่อน (FIX-085) */
+  /** ค้นสัญญาผ่อนหน้าร้าน (เบอร์/ชื่อ/IMEI/เลขบิล) พร้อมยอด (FIX-244) */
+  searchInstallmentAccounts: (q: string) =>
+    api.get<InstallmentAccount[]>('/pos/installment-accounts', { params: { q } }).then((r) => r.data),
+
+  /** สัญญาผ่อนเดียว + ประวัติบิลค่างวด (FIX-244) */
+  getInstallmentAccount: (orderId: string) =>
+    api.get<InstallmentAccount>(`/pos/installment-accounts/${orderId}`).then((r) => r.data),
+
+  /** รับชำระค่างวด (สด หรือ โอน — FIX-194) — ออกบิลโดยไม่ตัดสต็อก · ผูกสัญญาผ่อน + เงินทอนได้ (FIX-244) */
   collectInstallment: (req: {
     amount: number;
     customerId?: string;
@@ -64,6 +73,10 @@ export const posApi = {
     cashierProfileId?: string;
     paymentMethod?: 'CASH' | 'TRANSFER';
     paymentReference?: string;
+    /** บิลผ่อนที่จ่ายค่างวดให้ — ไม่ส่ง = สัญญาที่ไม่อยู่ในระบบ (กรอกเอง) */
+    installmentOrderId?: string;
+    /** เงินสดที่ลูกค้ายื่น → backend คิดเงินทอน */
+    tenderedAmount?: number;
   }) =>
     api.post<SalesOrderResponse>('/pos/installment-collection', req).then((r) => r.data),
 
