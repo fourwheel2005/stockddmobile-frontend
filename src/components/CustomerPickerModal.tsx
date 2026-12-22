@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import { PhoneInput } from '@/components/PhoneInput';
+import { phoneProblem } from '@/lib/phone';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Search, Plus, X, UserCircle2, UserPlus, Users, Phone, User } from 'lucide-react';
@@ -202,7 +204,12 @@ function QuickCreateCustomer({ onCreated, onCancel }: {
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium">เบอร์โทร</label>
-            <input className="input" placeholder="08X-XXX-XXXX" {...register('phone')} />
+            <Controller control={customerForm.control} name="phone"
+                        rules={{ validate: (v) => phoneProblem(v) ?? true }}
+                        render={({ field }) => (
+                          <PhoneInput hideHint value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
+                        )} />
+              {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>}
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="btn-secondary" onClick={onCancel}>ยกเลิก</button>

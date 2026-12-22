@@ -19,7 +19,9 @@ import { printOrchestrator } from '@/lib/printer/PrintOrchestrator';
 import { buildRepairSlip, type RepairSlipMode } from '@/lib/escpos/repairEscpos';
 import type { PaymentMethod, RepairPartLine, RepairStatus, RepairTicket, UpdateRepairRequest } from '@/types/api';
 import { ImeiInput } from '@/components/ImeiInput';
+import { PhoneInput } from '@/components/PhoneInput';
 import { imeiProblem } from '@/lib/imei';
+import { phoneProblem } from '@/lib/phone';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 const STATUS_TH: Record<RepairStatus, string> = {
@@ -590,13 +592,13 @@ function EditRepairDialog({ ticket, technician, pending, onClose, onSave }: {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <input className="input text-sm" placeholder="ชื่อลูกค้า" value={f.customerName} onChange={(e) => set({ customerName: e.target.value })} />
-            <input className="input text-sm" placeholder="เบอร์โทร" value={f.customerPhone} onChange={(e) => set({ customerPhone: e.target.value })} />
+            <div><PhoneInput className="input text-sm" placeholder="เบอร์โทร 10 หลัก" value={f.customerPhone} onChange={(customerPhone) => set({ customerPhone })} /></div>
           </div>
         </div>
         <div className="flex justify-end gap-2 border-t px-5 py-3">
           <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
           {imeiError && <span className="mr-auto self-center text-xs text-rose-600">{imeiError}</span>}
-          <button className="btn-primary" disabled={pending || !!imeiError || !f.customerName.trim() || !f.deviceModel.trim() || !f.reportedSymptom.trim()}
+          <button className="btn-primary" disabled={pending || !!imeiError || !!phoneProblem(f.customerPhone) || !f.customerName.trim() || !f.deviceModel.trim() || !f.reportedSymptom.trim()}
                   onClick={() => onSave({
                     customerName: f.customerName, customerPhone: f.customerPhone,
                     deviceBrand: f.deviceBrand, deviceModel: f.deviceModel, deviceColor: f.deviceColor,

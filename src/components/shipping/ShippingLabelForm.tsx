@@ -12,6 +12,7 @@ import {
 import type { ShippingAddressInput } from '@/types/api';
 import { SavedShippingAddressPicker } from '@/components/pos/SavedShippingAddressPicker';
 import { useStoreProfile } from '@/hooks/useStoreProfile';
+import { PhoneInput } from '@/components/PhoneInput';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface ShippingLabelFormProps {
@@ -73,9 +74,7 @@ function PhoneField({ value, disabled, onChange }: FieldProps) {
   return (
     <label className="block text-sm font-medium text-slate-700">
       เบอร์โทรผู้รับ <span className="text-red-600">*</span>
-      <input className="input mt-1" value={value} maxLength={30} disabled={disabled}
-             inputMode="tel" placeholder="เช่น 0812345678"
-             onChange={(event) => onChange(event.target.value)} />
+      <PhoneInput className="input mt-1" required value={value} disabled={disabled} onChange={onChange} />
     </label>
   );
 }

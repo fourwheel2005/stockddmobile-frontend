@@ -16,7 +16,9 @@ import { useDraftState } from '@/hooks/useDraftState';
 import { CashierPicker } from '@/components/pos/CashierPicker';
 import { changeFromTender, round2, suggestTenders } from '@/lib/pos/tender';
 import { collectionProblem, coverLabel, dueFor } from '@/lib/pos/installmentCollection';
+import { phoneProblem } from '@/lib/phone';
 import type { Customer, InstallmentAccount, SalesOrderResponse } from '@/types/api';
+import { PhoneInput } from '@/components/PhoneInput';
 
 interface Props {
   /** วิธีรับเงินของหน้า POS ตอนเปิดการ์ด */
@@ -92,7 +94,8 @@ export function InstallmentCollectionCard({
   }
 
   const change = method === 'CASH' ? changeFromTender(tendered, amount) : null;
-  const problem = collectionProblem({ amount, account, method, tenderedText: tendered });
+  const problem = collectionProblem({ amount, account, method, tenderedText: tendered })
+    ?? (!customer && !account ? phoneProblem(phone) : null);   // FIX-245
   const label = computable && amount > 0 ? coverLabel(account!, amount) : '';
   const countChips = useMemo(() => {
     const left = account?.installmentsLeft ?? 0;
@@ -320,7 +323,7 @@ export function InstallmentCollectionCard({
       ) : !account ? (
         <div className="grid grid-cols-2 gap-2">
           <input className="input" placeholder="ชื่อลูกค้า (ถ้ามี)" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="input" placeholder="เบอร์โทร (ถ้ามี)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <div><PhoneInput placeholder="เบอร์โทร (ถ้ามี)" value={phone} onChange={setPhone} /></div>
         </div>
       ) : null}
       <input className="input" placeholder={account ? 'หมายเหตุเพิ่ม (ระบบเขียนงวดให้แล้ว)' : 'หมายเหตุ เช่น งวดที่ 3 / iPhone 13'}

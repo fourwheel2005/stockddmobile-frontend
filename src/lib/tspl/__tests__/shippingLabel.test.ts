@@ -143,7 +143,8 @@ describe('shipping recipient', () => {
     [{ ...RECIPIENT, name: '' }, 'กรุณากรอกชื่อผู้รับ'],
     [{ ...RECIPIENT, address: ' ' }, 'กรุณากรอกที่อยู่ผู้รับ'],
     [{ ...RECIPIENT, phone: '' }, 'กรุณากรอกเบอร์โทรผู้รับ'],
-    [{ ...RECIPIENT, phone: '12345678' }, 'เบอร์โทรผู้รับต้องมีตัวเลข 9-15 หลัก'],
+    [{ ...RECIPIENT, phone: '08123456' }, 'เบอร์โทรผู้รับต้องมี 10 หลัก (ตอนนี้ 8 หลัก)'],
+    [{ ...RECIPIENT, phone: '357205927877310' }, 'เบอร์โทรผู้รับต้องขึ้นต้นด้วย 0'],
   ])('rejects incomplete shipping data', (recipient, message) => {
     expect(validateShippingRecipient(recipient)).toBe(message);
   });

@@ -10,7 +10,9 @@ import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { formatTHB } from '@/lib/format';
 import type { Customer, CreateRepairRequest, RepairTicket } from '@/types/api';
 import { ImeiInput } from '@/components/ImeiInput';
+import { PhoneInput } from '@/components/PhoneInput';
 import { imeiProblem } from '@/lib/imei';
+import { phoneProblem } from '@/lib/phone';
 import { useDraftDiscard, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
@@ -96,6 +98,8 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
     if (!form.customerName.trim()) return toast.error('กรุณากรอกชื่อลูกค้า');
     if (!form.deviceModel.trim()) return toast.error('กรุณากรอกรุ่นเครื่อง');
     if (!form.reportedSymptom.trim()) return toast.error('กรุณากรอกอาการเสีย');
+    const phoneError = phoneProblem(form.customerPhone);   // FIX-245
+    if (phoneError) return toast.error(phoneError);
     const imeiError = imeiProblem(form.imei);   // FIX-211
     if (imeiError) return toast.error(imeiError);
     create.mutate();
@@ -133,8 +137,7 @@ export function RepairIntakeModal({ onClose, onCreated, initial }: Props) {
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">เบอร์โทร</label>
-                <input className="input" value={form.customerPhone}
-                       onChange={(e) => set('customerPhone', e.target.value)} />
+                <PhoneInput value={form.customerPhone} onChange={(v) => set('customerPhone', v)} />
               </div>
             </div>
             <button type="button" className="btn-secondary mt-2"

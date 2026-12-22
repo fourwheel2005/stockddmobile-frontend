@@ -2,6 +2,7 @@ import type { SalesOrderResponse } from '@/types/api';
 import { TsplBuilder } from './TsplBuilder';
 import type { BitmapImage } from './TsplBuilder';
 import { textBitmap, wrapText, type TextBitmapOptions } from './textBitmap';
+import { phoneProblem } from '@/lib/phone';
 
 const DPMM = 8;
 const LABEL_WIDTH_MM = 100;
@@ -61,8 +62,8 @@ export function validateShippingRecipient(recipient: ShippingLabelRecipient): st
   if (!recipient.name.trim()) return 'กรุณากรอกชื่อผู้รับ';
   if (!recipient.address.trim()) return 'กรุณากรอกที่อยู่ผู้รับ';
   if (!recipient.phone.trim()) return 'กรุณากรอกเบอร์โทรผู้รับ';
-  const phoneDigits = recipient.phone.replace(/\D/g, '').length;
-  if (phoneDigits < 9 || phoneDigits > 15) return 'เบอร์โทรผู้รับต้องมีตัวเลข 9-15 หลัก';
+  const phoneError = phoneProblem(recipient.phone, true);   // FIX-245: 10 หลัก ขึ้นต้น 0
+  if (phoneError) return phoneError.replace('เบอร์โทร', 'เบอร์โทรผู้รับ');
   if (recipient.name.length > 80) return 'ชื่อผู้รับต้องไม่เกิน 80 ตัวอักษร';
   if (recipient.address.length > 300) return 'ที่อยู่ผู้รับต้องไม่เกิน 300 ตัวอักษร';
   if (recipient.phone.length > 30) return 'เบอร์โทรผู้รับต้องไม่เกิน 30 ตัวอักษร';

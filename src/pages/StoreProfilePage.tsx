@@ -5,6 +5,8 @@ import { Building2, FileText, PackageCheck, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { extractErrorMessage } from '@/api/client';
 import { storeProfileApi } from '@/api/storeProfile';
+import { PhoneInput } from '@/components/PhoneInput';
+import { phoneProblem } from '@/lib/phone';
 import { STORE_PROFILE_QUERY_KEY, useStoreProfile } from '@/hooks/useStoreProfile';
 import type { StoreProfile, UpdateStoreProfileRequest } from '@/types/api';
 
@@ -17,10 +19,21 @@ interface TextFieldProps {
   draft: Draft;
   onChange: (field: EditableKey, value: string) => void;
   multiline?: boolean;
+  phone?: boolean;
 }
 
-function TextField({ label, field, draft, onChange, multiline }: TextFieldProps) {
+function TextField({ label, field, draft, onChange, multiline, phone }: TextFieldProps) {
   const value = String(draft[field] ?? '');
+  if (phone) {
+    // FIX-245: เบอร์ร้าน 10 หลัก ขึ้นต้น 0 · เก็บขีดไว้โชว์บนใบเสร็จ
+    return (
+      <label className="block text-sm font-medium text-slate-700">
+        {label}
+        <PhoneInput keepFormat required className="input mt-1" placeholder="เช่น 088-818-8385"
+                    value={value} onChange={(v) => onChange(field, v)} />
+      </label>
+    );
+  }
   const common = {
     className: 'input mt-1', value,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -82,7 +95,7 @@ export function StoreProfilePage() {
         <p className="text-sm text-slate-500">แยกข้อมูลตามเอกสาร เพื่อป้องกันการแก้เบอร์หน้าร้านกระทบใบกำกับภาษี</p></header>
       <Section title="หน้าร้านและใบเสร็จธรรมดา" hint="ใช้บนหัวใบเสร็จรับเงินทั่วไป" icon={Building2}>
         <TextField label="ชื่อร้าน" field="shopName" draft={draft} onChange={update} />
-        <TextField label="เบอร์โทรบนใบเสร็จ" field="receiptPhone" draft={draft} onChange={update} />
+        <TextField label="เบอร์โทรบนใบเสร็จ" field="receiptPhone" draft={draft} onChange={update} phone />
         <TextField label="ที่อยู่บนใบเสร็จ" field="receiptAddress" draft={draft} onChange={update} multiline />
         <TextField label="เว็บไซต์" field="website" draft={draft} onChange={update} />
       </Section>
@@ -90,19 +103,21 @@ export function StoreProfilePage() {
         <TextField label="ชื่อบริษัท" field="legalName" draft={draft} onChange={update} />
         <TextField label="สาขา" field="branchLabel" draft={draft} onChange={update} />
         <TextField label="เลขประจำตัวผู้เสียภาษี 13 หลัก" field="taxId" draft={draft} onChange={update} />
-        <TextField label="เบอร์โทรบริษัท" field="taxPhone" draft={draft} onChange={update} />
+        <TextField label="เบอร์โทรบริษัท" field="taxPhone" draft={draft} onChange={update} phone />
         <div className="md:col-span-2"><TextField label="ที่อยู่จดทะเบียน" field="taxAddress" draft={draft} onChange={update} multiline /></div>
       </Section>
       <Section title="ใบจัดส่งและช่องทางร้าน" hint="ใช้กับป้ายความร้อน 100 × 150 มม." icon={PackageCheck}>
         <TextField label="ชื่อผู้ส่ง" field="shippingSenderName" draft={draft} onChange={update} />
-        <TextField label="เบอร์ผู้ส่ง" field="shippingPhone" draft={draft} onChange={update} />
+        <TextField label="เบอร์ผู้ส่ง" field="shippingPhone" draft={draft} onChange={update} phone />
         <TextField label="ที่อยู่ผู้ส่ง บรรทัด 1" field="shippingAddressLine1" draft={draft} onChange={update} />
         <TextField label="ที่อยู่ผู้ส่ง บรรทัด 2" field="shippingAddressLine2" draft={draft} onChange={update} />
         <TextField label="TikTok" field="tiktok" draft={draft} onChange={update} />
         <TextField label="Facebook" field="facebook" draft={draft} onChange={update} />
       </Section>
       <div className="sticky bottom-4 flex justify-end">
-        <button className="btn-primary shadow-lg" disabled={mutation.isPending} type="submit">
+        <button className="btn-primary shadow-lg" type="submit"
+                disabled={mutation.isPending
+                  || (['receiptPhone', 'taxPhone', 'shippingPhone'] as const).some((k) => phoneProblem(String(draft[k] ?? ''), true) !== null)}>
           <Save className="h-4 w-4" />{mutation.isPending ? 'กำลังบันทึก...' : 'บันทึกข้อมูลร้าน'}
         </button>
       </div>

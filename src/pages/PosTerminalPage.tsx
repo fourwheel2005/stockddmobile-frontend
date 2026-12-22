@@ -136,6 +136,8 @@ import { changeFromTender, round2, suggestTenders } from '@/lib/pos/tender';
 import type { LucideIcon } from 'lucide-react';
 import { InitialChip, OWNER_CHIP, SHIPPING_PARTNER_CHIP } from '@/components/ui/InitialChip';
 import { ImeiInput } from '@/components/ImeiInput';
+import { PhoneInput } from '@/components/PhoneInput';
+import { phoneProblem } from '@/lib/phone';
 import { useDraftState } from '@/hooks/useDraftState';
 import { draftKey, readDraft, removeDraft, writeDraft } from '@/lib/draft/draftStorage';
 
@@ -970,6 +972,7 @@ export function PosTerminalPage() {
       : isInstallmentSel
         ? `บิลผ่อน: มัดจำ ${formatTHB(depositCredit)} มากกว่ายอดจ่ายวันนี้ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — เพิ่มเงินดาวน์ให้ยอดจ่ายวันนี้ไม่น้อยกว่ามัดจำ (ลูกค้าซื้อสด/โอน ให้เปลี่ยนวิธีชำระ) หรือคืนมัดจำส่วนเกินก่อน`
         : `มัดจำ ${formatTHB(depositCredit)} มากกว่ายอดที่ต้องชำระ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — ปรับราคา หรือคืนมัดจำส่วนเกินก่อน`) :
+    (!customer && phoneProblem(walkInPhone)) ? `ลูกค้า: ${phoneProblem(walkInPhone)}` :
     discountExceedsSubtotal ? 'ส่วนลดเกินยอดรวมสินค้า' :
     installmentDiscountOver ? `บิลผ่อน: ส่วนลดหักจากยอดจ่ายวันนี้ ต้องไม่เกินดาวน์ + อุปกรณ์เสริม (${formatTHB(r2(downAmount + addOnToday))})` :
     shippingSplitOver ? 'ค่าส่งของตา+ยาย เกินค่าส่งรวม' :
@@ -1296,13 +1299,7 @@ export function PosTerminalPage() {
                 disabled
               />
             ) : (
-              <input
-                className="input"
-                placeholder="08x-xxx-xxxx"
-                value={walkInPhone}
-                onChange={(e) => setWalkInPhone(e.target.value)}
-                maxLength={30}
-              />
+              <PhoneInput value={walkInPhone} onChange={setWalkInPhone} />
             )}
           </div>
 
@@ -1463,9 +1460,8 @@ export function PosTerminalPage() {
                 </label>
                 <label className="text-xs font-medium text-slate-600">
                   เบอร์โทรผู้รับ <span className="text-red-600">*</span>
-                  <input className="input mt-1" value={shippingRecipientPhone} maxLength={30}
-                         inputMode="tel" placeholder="08x-xxx-xxxx"
-                         onChange={(event) => setShippingRecipientPhone(event.target.value)} />
+                  <PhoneInput className="input mt-1" required value={shippingRecipientPhone}
+                              onChange={setShippingRecipientPhone} />
                 </label>
               </div>
               <label className="block text-xs font-medium text-slate-600">

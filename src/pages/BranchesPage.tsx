@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import { Building2, Plus, Pencil, X, Info } from 'lucide-react';
 import { branchesApi } from '@/api/branches';
 import { extractErrorMessage } from '@/api/client';
+import { phoneProblem } from '@/lib/phone';
+import { PhoneInput } from '@/components/PhoneInput';
 import type { Branch, BranchRequest } from '@/types/api';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
@@ -130,7 +132,7 @@ function BranchModal({ branch, onClose }: { branch: Branch | null; onClose: () =
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-sm font-medium">โทร</label>
-              <input className="input" value={form.phone ?? ''} onChange={(e) => patch({ phone: e.target.value })} />
+              <PhoneInput keepFormat placeholder="เช่น 088-818-8385" value={form.phone} onChange={(phone) => patch({ phone })} />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Printer ID (pull-agent)</label>
@@ -151,7 +153,7 @@ function BranchModal({ branch, onClose }: { branch: Branch | null; onClose: () =
         </div>
         <div className="flex justify-end gap-2 border-t px-5 py-3">
           <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
-          <button className="btn-primary" disabled={save.isPending || !form.code.trim() || !form.name.trim()}
+          <button className="btn-primary" disabled={save.isPending || !form.code.trim() || !form.name.trim() || !!phoneProblem(form.phone)}
                   onClick={() => save.mutate()}>
             {save.isPending ? 'กำลังบันทึก…' : 'บันทึก'}
           </button>

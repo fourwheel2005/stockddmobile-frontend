@@ -22,6 +22,8 @@ import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { useBranchStore } from '@/stores/branchStore';
 import { cancelEffects, cancelPlan, defaultRefundMethod, type CancelMode } from '@/lib/depositCancel';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
+import { phoneProblem } from '@/lib/phone';
+import { PhoneInput } from '@/components/PhoneInput';
 import { EMPTY_CHECK, checkRequest } from '@/lib/deviceCheck';
 import type {
   AcquisitionType, CartScanResponse, DepositMethod, DeviceDeposit, SerializedCondition, TradeInProductResponse,
@@ -276,7 +278,8 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
 
   const error = !device ? 'สแกน/กรอก IMEI ของเครื่องที่จะจอง'
     : !customerName.trim() ? 'กรอกชื่อลูกค้า'
-    : saleTypeProblem(plan.on)
+    : phoneProblem(customerPhone)
+      ?? saleTypeProblem(plan.on)
       ?? amountError(num(agreed), num(amount))
       ?? depositPlanProblem(num(agreed), plan.value, num(amount))
       ?? suspiciousPriceError(agreed, device.sellPrice, lowPriceOk);
@@ -318,7 +321,7 @@ export function ReserveDeviceModal({ onClose, onDone }: { onClose: () => void; o
       )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
-        <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
+        <Field label="เบอร์โทร"><PhoneInput value={customerPhone} onChange={setCustomerPhone} /></Field>
         <AgreedPriceField value={agreed} onChange={setAgreed} listPrice={device?.sellPrice} confirmed={lowPriceOk} setConfirmed={setLowPriceOk} />
       </div>
       <SaleTypeFields plan={plan} shopPlans={device?.installmentPlans} />
@@ -374,7 +377,7 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
     : !storage.trim() ? 'กรอกความจุ'
     : (orderImeiLess ? null : imeiProblem(imei))
     ?? (!customerName.trim() ? 'กรอกชื่อลูกค้า'
-      : saleTypeProblem(plan.on) ?? amountError(num(agreed), num(amount)) ?? depositPlanProblem(num(agreed), plan.value, num(amount)));
+      : phoneProblem(customerPhone) ?? saleTypeProblem(plan.on) ?? amountError(num(agreed), num(amount)) ?? depositPlanProblem(num(agreed), plan.value, num(amount)));
 
   const save = useMutation({
     mutationFn: () => deviceDepositsApi.order({
@@ -449,7 +452,7 @@ export function OrderDeviceModal({ onClose, onDone }: { onClose: () => void; onD
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
-        <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
+        <Field label="เบอร์โทร"><PhoneInput value={customerPhone} onChange={setCustomerPhone} /></Field>
         <Field label="ราคาเต็มที่ตกลง (ทั้งเครื่อง) *" hint="ไม่ใช่เงินดาวน์">
           <input type="number" min={0} className="input text-right" value={agreed} onChange={(e) => setAgreed(e.target.value)} />
         </Field>
@@ -856,6 +859,7 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
 
   const agreedNum = num(agreed);
   const error = !customerName.trim() ? 'กรอกชื่อลูกค้า'
+    : phoneProblem(customerPhone) ? phoneProblem(customerPhone)
     : !(agreedNum > 0) ? 'กรอกราคาเต็มที่ตกลง'
     : agreedNum < deposit.balance ? `ราคาตกลงต่ำกว่ามัดจำที่รับไว้ (${formatTHB(deposit.balance)})`
     : depositPlanProblem(agreedNum, plan.value, deposit.balance)
@@ -888,7 +892,7 @@ export function DepositEditModal({ deposit, onClose }: { deposit: DeviceDeposit;
            </>}>
       <div className="grid grid-cols-2 gap-2">
         <Field label="ชื่อลูกค้า *"><input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
-        <Field label="เบอร์โทร"><input className="input" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
+        <Field label="เบอร์โทร"><PhoneInput value={customerPhone} onChange={setCustomerPhone} /></Field>
         <AgreedPriceField value={agreed} onChange={setAgreed} listPrice={deposit.listPrice}
                           confirmed={lowPriceOk} setConfirmed={setLowPriceOk}
                           hint={`ไม่ใช่เงินดาวน์ · มัดจำที่รับไว้ ${formatTHB(deposit.balance)}`} />

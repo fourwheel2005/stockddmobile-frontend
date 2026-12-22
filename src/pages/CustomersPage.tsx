@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import { PhoneInput } from '@/components/PhoneInput';
+import { phoneProblem } from '@/lib/phone';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Plus, X, Users, Search } from 'lucide-react';
@@ -114,7 +116,12 @@ function CreateCustomerModal({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-sm font-medium">เบอร์โทร</label>
-              <input className="input" placeholder="08X-XXX-XXXX" {...register('phone')} />
+              <Controller control={customerForm.control} name="phone"
+                        rules={{ validate: (v) => phoneProblem(v) ?? true }}
+                        render={({ field }) => (
+                          <PhoneInput hideHint value={field.value} onChange={field.onChange} onBlur={field.onBlur} />
+                        )} />
+              {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>}
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Email</label>
