@@ -36,11 +36,7 @@ npm run dev
 
 ## Test Accounts
 
-| Role    | Username   | Password       |
-|---------|------------|----------------|
-| ADMIN   | admin      | Admin@1234     |
-| MANAGER | manager01  | Manager@1234   |
-| STAFF   | staff01    | Staff@1234     |
+บัญชีทดสอบสร้างโดย `DataSeeder` ของ backend เฉพาะ profile `local`/`dev` — ดูรหัสใน repo backend (ห้ามใส่รหัสใน repo นี้)
 
 ## Pages
 

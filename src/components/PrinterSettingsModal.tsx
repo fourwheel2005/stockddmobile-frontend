@@ -355,13 +355,8 @@ export function PrinterSettingsModal({
 
         <div className="flex items-center justify-between border-t bg-slate-50/50 px-5 py-3 text-xs text-slate-500 rounded-b-xl">
           <span>กด <kbd className="rounded border bg-white px-1.5 py-0.5 font-mono">Esc</kbd> เพื่อปิด</span>
-          <a
-            href="https://github.com/yourorg/ddmobile-print-bridge/releases"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-brand-600 hover:underline">
-            ดาวน์โหลด Bridge →
-          </a>
+          {/* FIX-246: เอาลิงก์ github.com/yourorg/... ออก — "yourorg" เป็นบัญชีของคนอื่น ถ้าเขาสร้าง repo ชื่อนี้ พนักงานจะโหลดโปรแกรมปลอม */}
+          <span>ติดตั้ง Bridge: ขอไฟล์จากผู้ดูแลระบบ</span>
         </div>
       </div>
     </div>
