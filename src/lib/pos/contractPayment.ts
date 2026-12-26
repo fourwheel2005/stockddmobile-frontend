@@ -101,6 +101,19 @@ export function nextStep(v: Pick<ContractPaymentView, 'state' | 'code'>): NextSt
 export const neverStarted = (httpStatus: number | undefined) =>
   httpStatus !== undefined && [400, 403, 404, 409, 422].includes(httpStatus);
 
+/** เซิร์ฟเวอร์ใช้เวลาเก็บรายการนานสุดเท่านี้ (ถามสัญญา 15 วินาที + เก็บ) */
+export const LONGEST_STORE_MS = 20_000;
+
+/**
+ * เชื่อคำตอบ "ยังไม่ได้เก็บรายการ" ได้หรือยัง: ถ้าเคยส่งรหัสนี้ไปแล้วไม่ได้คำตอบ คำขอเดิมอาจยังเดินอยู่
+ * ต้องรอให้พ้นเวลาที่มันจะเก็บรายการได้ก่อน ไม่งั้นพนักงานจะรับเงินซ้ำ · unansweredAt null = ไม่เคย
+ */
+export const surelyNotStarted = (httpStatus: number | undefined, unansweredAt: number | null, now: number) =>
+  neverStarted(httpStatus) && (unansweredAt === null || now - unansweredAt > LONGEST_STORE_MS);
+
+/** ถามถี่ใน 1 นาทีแรก แล้วห่างลง (ระบบสัญญาจำกัดจำนวนครั้งต่อนาทีรวมทุกสาขา) */
+export const askAgainMs = (asked: number) => (asked < 12 ? 5_000 : 15_000);
+
 /** บิลค่างวดที่ออกจากระบบสัญญา (note ที่ backend เขียน) — แก้วันที่ขายไม่ได้ */
 export const isContractBill = (note: string | null | undefined) =>
-  /^ค่างวด( \(โอน\))? · สัญญา \S+ · ใบเสร็จ #\d+ · /.test(note ?? '');
+  /^ค่างวด( \(โอน\))? · สัญญา .+ · ใบเสร็จ #\d+ · /.test(note ?? '');

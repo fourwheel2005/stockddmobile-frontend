@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  asAnotherTransfer, chips, isContractBill, neverStarted, nextStep, payBody, payProblem, transferInput, transferProblem,
+  asAnotherTransfer, chips, isContractBill, LONGEST_STORE_MS, askAgainMs, surelyNotStarted, neverStarted, nextStep, payBody, payProblem, transferInput, transferProblem,
   type PayForm,
 } from '@/lib/pos/contractPayment';
 
@@ -70,7 +70,17 @@ describe('contractPayment (FIX-247)', () => {
     expect([400, 409, 422].every(neverStarted)).toBe(true);
     expect([undefined, 401, 408, 429, 500, 502, 503, 504].some(neverStarted)).toBe(false);
   });
+  it('a refusal after an unanswered request is believed only when that request can no longer store', () => {
+    expect(surelyNotStarted(409, null, 0)).toBe(true);
+    expect(surelyNotStarted(409, 1_000, 1_000 + LONGEST_STORE_MS)).toBe(false);
+    expect(surelyNotStarted(409, 1_000, 1_001 + LONGEST_STORE_MS)).toBe(true);
+    expect(surelyNotStarted(500, null, 0)).toBe(false);
+  });
+  it('asks often at first, then less', () => {
+    expect([askAgainMs(1), askAgainMs(12), askAgainMs(50)]).toEqual([5_000, 15_000, 15_000]);
+  });
   it('tells a contract bill by the note the server writes', () => {
+    expect(isContractBill('ค่างวด · สัญญา C 7KQ · ใบเสร็จ #0007 · ค่างวด#3 1,400.00')).toBe(true);
     expect(isContractBill('ค่างวด (โอน) · สัญญา C7KQ2M · ใบเสร็จ #0007 · ค่างวด#3 1,400.00 · คงเหลือ 2,800.00')).toBe(true);
     expect(isContractBill('ค่างวด · งวดที่ 1/12')).toBe(false);
     expect(isContractBill(null)).toBe(false);

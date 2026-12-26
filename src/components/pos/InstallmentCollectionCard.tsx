@@ -5,7 +5,8 @@
  * - สัญญาที่ไม่อยู่ในระบบ → กรอกยอดเองเหมือนเดิม
  * - FIX-247: เชื่อมระบบสัญญาแล้ว → ค้นด้วยเลขสัญญาได้ และรับเงินผ่าน ContractPaymentPanel
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import axios from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Banknote, CheckCircle2, ChevronDown, ChevronUp, Landmark, Receipt, Search, TriangleAlert, X } from 'lucide-react';
@@ -24,6 +25,8 @@ import type { Customer, InstallmentAccount, SalesOrderResponse } from '@/types/a
 import { PhoneInput } from '@/components/PhoneInput';
 
 interface Props {
+  /** วิธีจ่ายของหน้า POS รับค่างวดได้ไหม · false = ซ่อน เว้นแต่มีรายการที่ยังไม่รู้ผล */
+  offered: boolean;
   /** วิธีรับเงินของหน้า POS ตอนเปิดการ์ด */
   initialMethod: 'CASH' | 'TRANSFER';
   customer: Customer | null;
@@ -71,10 +74,11 @@ export function ContractResults({ rows, onPick }: { rows: ContractRow[]; onPick:
 }
 
 export function InstallmentCollectionCard({
-  initialMethod, customer, cashierProfileId, setCashierProfileId, hasOpenSession, onCollected,
+  offered, initialMethod, customer, cashierProfileId, setCashierProfileId, hasOpenSession, onCollected,
 }: Props) {
   const qc = useQueryClient();
-  const [open, setOpen] = useDraftState('pos.collectOpen', false);
+  const [openDraft, setOpen] = useDraftState('pos.collectOpen', false);
+  const open = offered && openDraft;
   const [method, setMethod] = useDraftState<'CASH' | 'TRANSFER'>('pos.collectMethod', 'CASH');
   const [amount, setAmount] = useDraftState<number>('pos.collectAmount', 0);
   const [name, setName] = useDraftState('pos.collectName', '');
@@ -88,11 +92,15 @@ export function InstallmentCollectionCard({
   // FIX-247: สัญญาในระบบสัญญา · payment อยู่รอด Refresh จนรู้ผล (ไม่มีข้อมูลลูกค้าในร่าง)
   const [linkedId, setLinkedId] = useDraftState<string | null>('pos.contractPayContractId', null);
   const [payment, setPayment] = useDraftState<ContractPaymentBody | null>('pos.contractPayment', null);
+  const restored = useRef(payment?.clientRequestId);   // มีตั้งแต่เปิดหน้า = กู้มาจากก่อน Refresh
   const branchId = useBranchStore((s) => s.activeBranchId) ?? undefined;
   const linkSettings = useQuery({
     queryKey: ['contract-pay', 'settings'], queryFn: contractPayApi.settings, staleTime: 5 * 60_000,
   });
   const linkOn = linkSettings.data?.enabled === true;
+  // 404 = backend รุ่นก่อน FIX-247 · เหตุอื่น = ยังไม่รู้ว่าเชื่อมระบบสัญญาไหม ห้ามทำเหมือนไม่ได้เชื่อม
+  const linkUnknown = linkSettings.isError
+    && !(axios.isAxiosError(linkSettings.error) && linkSettings.error.response?.status === 404);
   const unfinishedQuery = useQuery({
     queryKey: ['contract-pay', 'open', branchId ?? ''],
     queryFn: () => contractPayApi.open(branchId),
@@ -116,7 +124,7 @@ export function InstallmentCollectionCard({
   const searchQuery = useQuery({
     queryKey: ['installment-accounts', 'search', q],
     queryFn: () => posApi.searchInstallmentAccounts(q),
-    enabled: open && !contractId && !linkOn && !linkSettings.isPending && q.length >= 2,
+    enabled: open && !contractId && !linkOn && !linkSettings.isPending && !linkUnknown && q.length >= 2,
     staleTime: 10_000,
   });
   const linkedSearch = useQuery({
@@ -155,7 +163,8 @@ export function InstallmentCollectionCard({
   }
 
   const change = method === 'CASH' ? changeFromTender(tendered, amount) : null;
-  const problem = collectionProblem({ amount, account, method, tenderedText: tendered })
+  const problem = (linkUnknown ? 'ตรวจกับระบบสัญญาไม่ได้ กดลองใหม่ก่อนรับเงิน' : null)
+    ?? collectionProblem({ amount, account, method, tenderedText: tendered })
     ?? (!customer && !account ? phoneProblem(phone) : null);   // FIX-245
   const label = computable && amount > 0 ? coverLabel(account!, amount) : '';
   const countChips = useMemo(() => {
@@ -196,6 +205,8 @@ export function InstallmentCollectionCard({
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
+  if (!offered && !payment) return null;
+
   if (!open && !payment) {
     return (
       <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/50">
@@ -222,6 +233,7 @@ export function InstallmentCollectionCard({
         <UnfinishedPayments rows={unfinished} busy={giveUp.isPending} onGiveUp={(key) => giveUp.mutate(key)} />
         {payment ? (
           <ContractPaymentRunner key={payment.clientRequestId} body={payment} setBody={setPayment}
+                                 resumed={payment.clientRequestId === restored.current}
                                  onCollected={(order, by) => {
                                    setLinkedId(null);
                                    setQuery('');
@@ -274,13 +286,19 @@ export function InstallmentCollectionCard({
             <input className="input pl-8" placeholder={linkOn ? 'เช่น เลขสัญญา หรือ 0812345678' : 'เช่น 0812345678 หรือ IMEI'}
                    value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
+          {linkUnknown && (
+            <div role="alert" className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
+              ตรวจไม่ได้ว่าสัญญาอยู่ในระบบสัญญาไหม อย่าเพิ่งรับเงิน{' '}
+              <button type="button" className="underline" onClick={() => void linkSettings.refetch()}>ลองใหม่</button>
+            </div>
+          )}
           {q.length >= 2 && searching && <div className="mt-1 text-xs text-slate-500">กำลังค้นหา...</div>}
           {linkedSearch.isError && q.length >= 2 && (
             <div className="mt-1 text-xs font-semibold text-red-700">{extractErrorMessage(linkedSearch.error)}</div>
           )}
           {linkOn && q.length >= 2 && linkedSearch.data?.contractsUnavailable && (
             <div className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
-              <TriangleAlert className="inline h-3.5 w-3.5 align-[-2px]" /> {linkedSearch.data.message} — ที่เห็นคือบิลผ่อนหน้าร้านเท่านั้น
+              <TriangleAlert className="inline h-3.5 w-3.5 align-[-2px]" /> {linkedSearch.data.message}
             </div>
           )}
           {q.length >= 2 && bills && bills.length === 0 && contracts.length === 0

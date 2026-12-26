@@ -59,7 +59,7 @@ describe('ContractPaymentPanel (FIX-247)', () => {
     expect(progress(null, true)).not.toContain('เลิกรายการนี้');   // ยังไม่รู้ว่ามีรายการไหม
     const html = progress(view({}));
     expect(html).toContain('อย่ารับเงินซ้ำ');
-    expect(html).toContain('ทุก 5 วินาที');
+    expect(html).toContain('ระบบถามซ้ำให้เอง');
     expect(html).toContain('เลิกรายการนี้');
     expect(progress(view({ state: 'CANCELLING', canGiveUp: false, message: 'กำลังยกเลิก' }))).not.toContain('เลิกรายการนี้');
   });
@@ -86,11 +86,16 @@ describe('ContractPaymentPanel (FIX-247)', () => {
     expect(html).toContain('ยังไม่ถึงกำหนด');
   });
   it('withoutSettingsTheOldCard', () => {
-    const card = <InstallmentCollectionCard initialMethod="CASH" customer={null} cashierProfileId="p"
+    const card = <InstallmentCollectionCard offered initialMethod="CASH" customer={null} cashierProfileId="p"
                                             setCashierProfileId={vi.fn()} hasOpenSession onCollected={vi.fn()} />;
     const off = render(card, [[['contract-pay', 'settings'], { enabled: false }], [['contract-pay', 'open', ''], [view({})]]]);
     expect(off).toContain('รับชำระค่างวด (ลูกค้าจ่ายค่างวด สด/โอน)');
     const on = render(card, [[['contract-pay', 'settings'], { enabled: true }], [['contract-pay', 'open', ''], [view({})]]]);
     expect(on).toContain('ยังไม่จบ 1');
+  });
+  it('stays away when another way of paying is chosen and nothing is open', () => {
+    const card = <InstallmentCollectionCard offered={false} initialMethod="CASH" customer={null} cashierProfileId="p"
+                                            setCashierProfileId={vi.fn()} hasOpenSession onCollected={vi.fn()} />;
+    expect(render(card)).toBe('');
   });
 });

@@ -15,7 +15,7 @@ import { extractErrorMessage } from '@/api/client';
 import { CashierPicker } from '@/components/pos/CashierPicker';
 import { formatDate, formatDateTime, formatTHB } from '@/lib/format';
 import {
-  asAnotherTransfer, chips, neverStarted, nextStep, payBody, payProblem, transferInput, type PayForm,
+  asAnotherTransfer, askAgainMs, chips, neverStarted, surelyNotStarted, nextStep, payBody, payProblem, transferInput, type PayForm,
 } from '@/lib/pos/contractPayment';
 import { changeFromTender, suggestTenders } from '@/lib/pos/tender';
 import { newRequestId } from '@/lib/requestId';
@@ -153,7 +153,7 @@ export function PaymentProgress({ body, view, offline, busy, onGiveUp, onAnother
         </div>
         <div className="text-xs">
           {view ? `สัญญา ${view.contractNumber} · ` : ''}{formatTHB(body.amount)}
-          {slow ? ' · ระบบถามซ้ำให้ทุก 5 วินาที' : ''}
+          {slow ? ' · ระบบถามซ้ำให้เอง' : ''}
         </div>
         {view?.canGiveUp && <div className="text-xs"><GiveUpButton busy={busy} onGiveUp={onGiveUp} /></div>}
       </div>
@@ -181,22 +181,33 @@ export function PaymentProgress({ body, view, offline, busy, onGiveUp, onAnother
 }
 
 /** ส่งและตามผลของรายการเดียว — อยู่จนรู้ผลแน่ */
-export function ContractPaymentRunner({ body, setBody, onCollected }: {
+export function ContractPaymentRunner({ body, resumed, setBody, onCollected }: {
   body: ContractPaymentBody;
+  /** กู้มาจากก่อน Refresh: คำขอเดิมอาจยังเดินอยู่ */
+  resumed: boolean;
   setBody: (b: ContractPaymentBody | null) => void;
   onCollected: (order: SalesOrderResponse, method: Method) => void;
 }) {
   const qc = useQueryClient();
   const key = body.clientRequestId;
   const queryKey = ['contract-payment', key];
+  const unansweredAt = useRef<number | null>(resumed ? Date.now() : null);
   const run = useQuery({
     queryKey,
-    queryFn: () => contractPayApi.pay(body),
+    queryFn: async () => {
+      try {
+        return await contractPayApi.pay(body);
+      } catch (e) {
+        const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+        if (!neverStarted(status)) unansweredAt.current = Date.now();
+        throw e;
+      }
+    },
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: (q) => {
       if (q.state.data && nextStep(q.state.data) !== 'wait') return false;
-      return 5000;
+      return askAgainMs(q.state.dataUpdateCount + q.state.errorUpdateCount);
     },
   });
   const giveUp = useMutation({
@@ -223,7 +234,7 @@ export function ContractPaymentRunner({ body, setBody, onCollected }: {
       return;
     }
     const status = axios.isAxiosError(run.error) ? run.error.response?.status : undefined;
-    if (!view && neverStarted(status)) {            // เช่น เก๊ะปิด — ยังไม่มีรายการ
+    if (!view && surelyNotStarted(status, unansweredAt.current, Date.now())) {            // เช่น เก๊ะปิด — ยังไม่มีรายการ
       settled.current = key;
       toast.error(extractErrorMessage(run.error));
       finish();

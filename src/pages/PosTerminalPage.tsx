@@ -1134,16 +1134,16 @@ export function PosTerminalPage() {
             })()}
 
             {/* รับชำระค่างวด (สด/โอน — FIX-194) — ผูกสัญญาผ่อน + เงินทอน (FIX-244) */}
-            {(paymentMethod === 'CASH' || paymentMethod === 'TRANSFER') && (
-              <InstallmentCollectionCard
-                initialMethod={paymentMethod === 'TRANSFER' ? 'TRANSFER' : 'CASH'}
-                customer={customer}
-                cashierProfileId={cashierProfileId}
-                setCashierProfileId={setCashierProfileId}
-                hasOpenSession={hasOpenSession}
-                onCollected={onInstallmentCollected}
-              />
-            )}
+            {/* FIX-247: อยู่ต่อแม้เปลี่ยนวิธีจ่าย ถ้ายังมีค่างวดที่ไม่รู้ผล — คำเตือน "อย่ารับเงินซ้ำ" ห้ามหาย */}
+            <InstallmentCollectionCard
+              offered={paymentMethod === 'CASH' || paymentMethod === 'TRANSFER'}
+              initialMethod={paymentMethod === 'TRANSFER' ? 'TRANSFER' : 'CASH'}
+              customer={customer}
+              cashierProfileId={cashierProfileId}
+              setCashierProfileId={setCashierProfileId}
+              hasOpenSession={hasOpenSession}
+              onCollected={onInstallmentCollected}
+            />
 
             {/* V31 — MIXED split editor */}
             {paymentMethod === 'MIXED' && (
