@@ -6,6 +6,7 @@ import { BadgePercent, Bookmark, PackagePlus, ScanLine, Trash2, ShoppingCart, Re
 import { posApi } from '@/api/pos';
 import { filesApi } from '@/api/files';
 import { extractErrorMessage } from '@/api/client';
+import { newRequestId } from '@/lib/requestId';
 import { formatDateTime, formatTHB } from '@/lib/format';
 import { validateShippingRecipient } from '@/lib/tspl/shippingLabel';
 import { CustomerPickerModal } from '@/components/CustomerPickerModal';
@@ -115,19 +116,6 @@ const PAYMENT_OPTIONS: PaymentOption[] = [
   { value: 'MIXED',       label: 'จ่ายแบบผสม (สด+โอน/บัตร/QR)', icon: Calculator, requiresRef: false },
   { value: 'INSTALLMENT', label: 'ผ่อนชำระรายเดือน',         icon: CreditCard, requiresRef: true,  refLabel: 'เลขสัญญาผ่อน' },
 ];
-
-/** UUID v4 — ใช้ crypto.randomUUID ถ้ามี (secure context) · fallback สำหรับ http บน LAN ที่ไม่มี. */
-function newRequestId(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  const b = new Uint8Array(16);
-  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(b);
-  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0'));
-  return `${h.slice(0, 4).join('')}-${h.slice(4, 6).join('')}-${h.slice(6, 8).join('')}-${h.slice(8, 10).join('')}-${h.slice(10).join('')}`;
-}
 
 /** ปัด 2 ตำแหน่ง — เงินที่ "คำนวณต่อ" ฝั่ง FE เป็น float ต้องปัดก่อนส่ง ไม่งั้นชน @Digits(fraction=2) ฝั่ง BE
  *  เช่น 2099.99−1500 = 599.9899999999998 → 400 ปิดบิลไม่ได้ (QA FIX-151) */

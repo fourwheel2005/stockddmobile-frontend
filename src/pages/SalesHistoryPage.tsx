@@ -15,6 +15,7 @@ import { TaxInvoiceModal } from '@/components/TaxInvoiceModal';
 import { ShippingLabelModal } from '@/components/ShippingLabelModal';
 import { SecurityCodeModal } from '@/components/SecurityCodeModal';
 import { EditSaleDateModal } from '@/components/EditSaleDateModal';
+import { isContractBill } from '@/lib/pos/contractPayment';
 import { usePrinter } from '@/hooks/usePrinter';
 import { printAndConfirmReceipt } from '@/lib/printer/browserPrintConfirmation';
 import { formatTHB, formatDateTime } from '@/lib/format';
@@ -269,7 +270,8 @@ export function SalesHistoryPage() {
                   <td className="px-5 py-3 text-xs text-slate-500">
                     <div className="flex items-center gap-1">
                       <span>{formatDateTime(row.sale.saleDate ?? row.sale.closedAt ?? row.sale.createdAt)}</span>
-                      {canEditSaleDate && (row.sale.status === 'PAID' || row.sale.status === 'REFUNDED') && (
+                      {canEditSaleDate && (row.sale.status === 'PAID' || row.sale.status === 'REFUNDED')
+                        && !isContractBill(row.sale.note) && (
                         <button type="button" className="rounded p-1 text-brand-600 hover:bg-brand-50"
                                 title="แก้วันที่ขาย" aria-label={`แก้วันที่ขายบิล ${row.sale.billNo}`}
                                 onClick={() => setDateEditOrder(row.sale)}>

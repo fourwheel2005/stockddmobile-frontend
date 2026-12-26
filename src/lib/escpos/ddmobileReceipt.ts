@@ -1,3 +1,4 @@
+import { isContractBill } from '@/lib/pos/contractPayment';
 import { EscPosBuilder, type EscPosRasterImage } from './EscPosBuilder';
 import { formatShopDateTimeCompact } from '../datetime';
 
@@ -165,7 +166,12 @@ export function buildDDMobileReceipt(
     const namePart = it.productName.length > 36
       ? it.productName.substring(0, 35) + '…'
       : it.productName;
-    b.bold(true).textln(`${it.seq}. ${namePart}`).bold(false);
+    if (isContractBill(it.productName)) {   // FIX-247: เลขสัญญา/งวด/ใบเสร็จ/คงเหลือ ต้องพิมพ์ครบ
+      it.productName.split(/ · |, /).forEach((part, i) =>
+        b.bold(true).textln(`${i === 0 ? `${it.seq}. ` : '   '}${part}`).bold(false));
+    } else {
+      b.bold(true).textln(`${it.seq}. ${namePart}`).bold(false);
+    }
 
     // Line 2: สี / ความจุ / สภาพ (มือ 1-2)
     const spec = [it.color, it.storage, it.condition].filter(Boolean).join(' · ');

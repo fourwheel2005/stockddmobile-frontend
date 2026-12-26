@@ -54,6 +54,14 @@ describe('buildDDMobileReceipt', () => {
     expect(str).toContain('DDMobile');
   });
 
+  it('prints a contract instalment in full, not cut at 36 letters (FIX-247)', () => {
+    const str = String.fromCharCode(...buildDDMobileReceipt(makeReceipt({
+      items: [{ seq: 1, sku: null, quantity: 1, sellPrice: 1550, lineTotal: 1550,
+        productName: 'ค่างวด · สัญญา C7KQ2M · ใบเสร็จ #0007 · ค่างวด#3 1,400.00, ค่าปรับ ค่างวด#3 (ค้าง 3 วัน) 150.00 · คงเหลือ 2,800.00' }],
+    })));
+    for (const part of ['C7KQ2M', '#0007', '1,400.00', '150.00', '2,800.00']) expect(str).toContain(part);
+  });
+
   it('ends with cut command', () => {
     const bytes = buildDDMobileReceipt(makeReceipt(), { openDrawer: false });
     // GS V 0
