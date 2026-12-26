@@ -33,18 +33,20 @@ export function ContractSummary({ contract: c }: { contract: ContractDetail }) {
         <br />{c.device ?? '-'}{c.imei ? ` · IMEI ${c.imei}` : ''}
         <br />{c.branchName ?? '-'} · {c.statusLabel}
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
-        <span className="text-slate-500">จ่ายแล้ว</span>
-        <span className="text-right">{c.paid} / {c.total} งวด</span>
-        {c.payable && c.daysLate > 0 && (
-          <><span className="text-slate-500">ค้างมาแล้ว</span>
-            <span className="text-right font-semibold text-red-700">{c.daysLate} วัน</span></>
-        )}
-        {c.payable && c.daysLate <= 0 && c.nextDueDate && (
-          <><span className="text-slate-500">ครบกำหนดถัดไป</span>
-            <span className="text-right">{formatDate(c.nextDueDate)}</span></>
-        )}
-      </div>
+      {c.payable && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
+          <span className="text-slate-500">จ่ายแล้ว</span>
+          <span className="text-right">{c.paid} / {c.total} งวด</span>
+          {c.daysLate > 0 && (
+            <><span className="text-slate-500">ค้างมาแล้ว</span>
+              <span className="text-right font-semibold text-red-700">{c.daysLate} วัน</span></>
+          )}
+          {c.daysLate <= 0 && c.nextDueDate && (
+            <><span className="text-slate-500">ครบกำหนดถัดไป</span>
+              <span className="text-right">{formatDate(c.nextDueDate)}</span></>
+          )}
+        </div>
+      )}
       {c.payable && (
         <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5 tabular-nums">
           {c.due.lines.map((l, i) => (

@@ -45,6 +45,8 @@ describe('ContractPaymentPanel (FIX-247)', () => {
     expect(html).toContain('สัญญานี้ปิดแล้ว ไม่มียอดให้รับ');
     expect(html).not.toContain('รับเงิน ');
     expect(html).not.toContain('type="number"');
+    // งวดที่ยกหนี้ตอนคืนเครื่องนับว่าจบแล้วด้วย จึงบอกว่า "จ่ายแล้ว" ไม่ได้
+    expect(html).not.toContain('2 / 12 งวด');
   });
   it('offers instalments with fees, and says where a discount is made', () => {
     const html = panel(contract);
