@@ -18,7 +18,7 @@ const panel = (data: object) => {
   return renderToStaticMarkup(
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <DeviceScanDetailPanel device={{ imei: '350000000000001', serialItemId: 's1' }} onClose={() => {}} />
+        <DeviceScanDetailPanel device={{ imei: '350000000000001', serialNumber: null, serialItemId: 's1' }} onClose={() => {}} />
       </QueryClientProvider>
     </MemoryRouter>,
   );
