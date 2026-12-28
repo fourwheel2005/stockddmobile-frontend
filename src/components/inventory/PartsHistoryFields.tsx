@@ -1,6 +1,6 @@
 import { CheckCheck, Wrench } from 'lucide-react';
 import {
-  PART_LABEL, PART_STATUS, allNoRecord, statusesFor, type PartInput, type PartTone, type PartsForm,
+  PART_LABEL, PART_STATUS, partStatus, allNoRecord, statusesFor, type PartInput, type PartTone, type PartsForm,
 } from '@/lib/partsHistory';
 import type { PartsRule } from '@/hooks/usePartsRule';
 import type { PartStatus, PhonePart } from '@/types/api';
@@ -62,8 +62,11 @@ export function PartsHistoryFields({ rule, value, onChange }: {
             <span className="w-full text-xs font-semibold text-slate-600 sm:w-[8.5rem]">{PART_LABEL[part]}</span>
             <select aria-label={`สถานะ${PART_LABEL[part]}`} value={input.status}
                     onChange={(e) => set(part, { status: e.target.value as PartStatus | '' })}
-                    className={`input min-h-[2.5rem] py-1 text-sm sm:w-44 ${input.status ? TONE[PART_STATUS[input.status].tone] : ''}`}>
+                    className={`input min-h-[2.5rem] py-1 text-sm sm:w-44 ${input.status ? TONE[partStatus(input.status).tone] : ''}`}>
               <option value="">— เลือก —</option>
+              {input.status && !Object.hasOwn(PART_STATUS, input.status) && (
+                <option value={input.status}>{input.status}</option>
+              )}
               {statusesFor(part).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
             <input aria-label={`หมายเหตุ${PART_LABEL[part]}`} aria-invalid={needsReason || undefined} maxLength={120}

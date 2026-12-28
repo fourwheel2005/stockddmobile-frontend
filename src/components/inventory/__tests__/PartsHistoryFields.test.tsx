@@ -39,3 +39,8 @@ describe('PartsHistoryFields (FIX-248)', () => {
     expect(h).not.toContain('<select');
   });
 });
+
+it('keeps a new status visible until the shop changes it', () => {
+  const value = { BATTERY: { status: 'NEW_WORD', note: '' } } as unknown as PartsForm;
+  expect(html(rule(), value)).toContain('NEW_WORD');
+});

@@ -20,3 +20,10 @@ describe('PartsHistoryView (FIX-248)', () => {
     expect(renderToStaticMarkup(<PartsHistoryView parts={undefined} />)).toBe('');
   });
 });
+
+it('warns instead of showing an incomplete check or crashing on a new word', () => {
+  const partial = { ...parts, items: parts.items.slice(1) };
+  expect(renderToStaticMarkup(<PartsHistoryView parts={partial} />)).toContain('ยังไม่ได้ตรวจอะไหล่');
+  const newer = { ...parts, items: parts.items.map((i) => ({ ...i, status: 'NEW_WORD' })) };
+  expect(renderToStaticMarkup(<PartsHistoryView parts={newer as unknown as PartsHistory} />)).toContain('NEW_WORD');
+});

@@ -111,3 +111,19 @@ describe('parts history (FIX-248)', () => {
     expect(partsSummary(undefined)).toBeNull();
   });
 });
+
+describe('incomplete answers from Stock', () => {
+  it('never calls an unchecked battery clean or lets it bypass intake', () => {
+    const display = saved.items[1]!;
+    for (const items of [[display], [display, display]]) {
+      const parts = { ...saved, items };
+      expect(partsSummary(parts)).toEqual({ text: 'ยังไม่ได้ตรวจอะไหล่', tone: 'warn' });
+      expect(needsPartsAtIntake({ status: 'PENDING_INTAKE', parts } as SerializedItemResponse)).toBe(true);
+    }
+  });
+
+  it('warns about a status from a newer Stock', () => {
+    const items = saved.items.map((i) => ({ ...i, status: 'NEW_WORD' }));
+    expect(partsSummary({ ...saved, items } as unknown as PartsHistory)?.tone).toBe('warn');
+  });
+});

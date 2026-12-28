@@ -27,6 +27,17 @@ export const PART_STATUS: Record<PartStatus, { label: string; tone: PartTone }> 
   CANNOT_CHECK: { label: 'ตรวจไม่ได้', tone: 'warn' },
 };
 
+/** คำจาก Stock รุ่นใหม่ยังต้องเห็นและตรวจซ้ำได้ */
+export function partStatus(status: PartStatus): { label: string; tone: PartTone } {
+  return Object.hasOwn(PART_STATUS, status) ? PART_STATUS[status] : { label: status, tone: 'warn' };
+}
+
+export function hasEveryPart(parts: PartsHistory): boolean {
+  const names = new Set(parts.supported);
+  return names.size > 0 && names.size === parts.supported.length && parts.items.length === names.size
+    && parts.items.every((item) => names.delete(item.part) && !!item.status);
+}
+
 export function statusesFor(part: PhonePart): { value: PartStatus; label: string }[] {
   return (Object.keys(PART_STATUS) as PartStatus[])
     .filter((value) => value !== 'UNVERIFIED' || part === 'LOGIC_BOARD')
@@ -98,17 +109,17 @@ export function partsRequest(form: PartsForm, supported: PhonePart[]): PartsHist
  */
 export function needsPartsAtIntake(item: SerializedItemResponse): boolean {
   if (!item.parts || item.parts.supported.length === 0) return false;
-  return item.status !== 'PENDING_INTAKE' || item.parts.items.length === 0;
+  return item.status !== 'PENDING_INTAKE' || !hasEveryPart(item.parts);
 }
 
 /** บรรทัดสรุปในรายการเครื่อง · null = เครื่องนี้ไม่ต้องตรวจ หรือเซิร์ฟเวอร์รุ่นเก่า */
 export function partsSummary(parts: PartsHistory | null | undefined): { text: string; tone: PartTone } | null {
   if (!parts || parts.supported.length === 0) return null;
-  if (parts.items.length === 0) return { text: 'ยังไม่ได้ตรวจอะไหล่', tone: 'warn' };
+  if (!hasEveryPart(parts)) return { text: 'ยังไม่ได้ตรวจอะไหล่', tone: 'warn' };
   const changed = parts.items.filter((i) => i.status !== 'NO_RECORD');
   if (changed.length === 0) return { text: 'ไม่พบประวัติเปลี่ยนอะไหล่', tone: 'ok' };
   return {
-    text: changed.map((i) => `${PART_LABEL[i.part]}: ${PART_STATUS[i.status].label}`).join(' · '),
-    tone: changed.some((i) => PART_STATUS[i.status].tone === 'warn') ? 'warn' : 'info',
+    text: changed.map((i) => `${PART_LABEL[i.part] ?? i.part}: ${partStatus(i.status).label}`).join(' · '),
+    tone: changed.some((i) => partStatus(i.status).tone === 'warn') ? 'warn' : 'info',
   };
 }
