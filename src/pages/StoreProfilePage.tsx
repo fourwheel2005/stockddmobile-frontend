@@ -1,7 +1,7 @@
 import { type FormEvent } from 'react';
 import { useDraftState } from '@/hooks/useDraftState';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, FileText, PackageCheck, Save } from 'lucide-react';
+import { Building2, FileText, PackageCheck, Save, Wrench } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { extractErrorMessage } from '@/api/client';
 import { storeProfileApi } from '@/api/storeProfile';
@@ -114,6 +114,18 @@ export function StoreProfilePage() {
         <TextField label="TikTok" field="tiktok" draft={draft} onChange={update} />
         <TextField label="Facebook" field="facebook" draft={draft} onChange={update} />
       </Section>
+      {draft.partsRequired !== undefined && (
+        <Section title="รับ iPhone มือ 2 เข้าสต็อก" hint="ประวัติอะไหล่และการซ่อม ดูในเครื่องที่ การตั้งค่า > ทั่วไป > เกี่ยวกับ" icon={Wrench}>
+          <label className="flex items-start gap-2 text-sm text-slate-700 md:col-span-2">
+            <input type="checkbox" className="mt-1" checked={draft.partsRequired}
+                   onChange={(e) => { const partsRequired = e.target.checked; setEdits((current) => ({ ...current, partsRequired })); }} />
+            <span>
+              <span className="font-medium">บังคับกรอกประวัติอะไหล่ก่อนเข้าสต็อก</span>
+              <span className="block text-xs text-slate-500">เปิดแล้ว iPhone มือ 2 ที่ยังกรอกไม่ครบจะเข้าสต็อกไม่ได้ทุกทาง · เครื่องที่อยู่ในสต็อกแล้วไม่ถูกกระทบ</span>
+            </span>
+          </label>
+        </Section>
+      )}
       <div className="sticky bottom-4 flex justify-end">
         <button className="btn-primary shadow-lg" type="submit"
                 disabled={mutation.isPending

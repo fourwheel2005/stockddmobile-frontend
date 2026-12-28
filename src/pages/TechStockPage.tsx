@@ -7,6 +7,7 @@ import { useBranchStore } from '@/stores/branchStore';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { accessoriesText, batteryText, batteryTone } from '@/lib/techStock';
 import { CHECK_ITEMS, CHECK_STATUS } from '@/lib/deviceCheck';
+import { PartsHistoryView } from '@/components/inventory/PartsHistoryView';
 import type { SerializedItemResponse } from '@/types/api';
 import { useDraftState } from '@/hooks/useDraftState';
 
@@ -199,6 +200,7 @@ function DeviceDetail({ item }: { item: SerializedItemResponse }) {
             {inspection.conditionNote && <div className="text-amber-700">{inspection.conditionNote}</div>}
           </div>
         ) : <div className="text-xs text-slate-400">ยังไม่มีผลตรวจสภาพ</div>}
+        <PartsHistoryView parts={item.parts} />
       </div>
 
       <div className="space-y-2 text-sm">

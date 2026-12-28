@@ -9,6 +9,7 @@ import { formatInShopZone } from '@/lib/datetime';
 import type { RepairStatus } from '@/types/api';
 import { BillRefundButtons, useBillRefundFlow } from '@/components/sales/BillRefundFlow';
 import { useAuthStore } from '@/stores/authStore';
+import { PartsHistoryView } from '@/components/inventory/PartsHistoryView';
 
 const CONDITION_TH: Record<string, string> = {
   NEW: 'มือ 1 (ใหม่)', SECOND_HAND: 'มือ 2', LIKE_NEW: 'สภาพดีมาก',
@@ -121,6 +122,7 @@ export function DeviceScanDetailPanel({ device, onClose }: { device: ScannedDevi
             <Fact label="Serial" value={d?.serialNumber ?? device.serialNumber ?? '-'} mono />
             {d?.stockCode && <Fact label="รหัสสินค้า" value={d.stockCode} mono />}
             {d?.branchName && <Fact label="สาขา" value={d.branchName} />}
+            <PartsHistoryView parts={d?.parts} />
             {d?.warrantyTerms && (
               <div className="flex items-start gap-1.5 text-xs text-slate-600">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" />

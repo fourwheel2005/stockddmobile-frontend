@@ -20,6 +20,7 @@ import { InstallmentPlansEditor } from '@/components/products/InstallmentPlansEd
 import { PromoTag } from '@/components/promotions/PromoTag';
 import { checkSummary } from '@/lib/deviceCheck';
 import { parsePlans, serializePlans, type InstallmentPlan } from '@/lib/installment';
+import { PartsHistoryNote } from '@/components/inventory/PartsHistoryView';
 import type { CreateVariantRequest, VariantResponse, ProductDetail, SerializedItemResponse } from '@/types/api';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
@@ -551,6 +552,7 @@ function ProductSerialsSection({ product }: { product: ProductDetail }) {
                         {checkSummary(s.inspection) ?? (s.inspection?.screen || s.inspection?.conditionNote ? 'ตรวจแล้ว' : 'ยังไม่กรอกผลตรวจ')}
                       </div>
                     )}
+                    <PartsHistoryNote parts={s.parts} />
                   </td>
                   <td className="px-5 py-3"><span className={st.cls}>{st.text}</span></td>
                   <td className="px-5 py-3 text-right font-semibold">

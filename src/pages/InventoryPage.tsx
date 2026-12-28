@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { SerialsModal } from '@/components/SerialsModal';
 import { StockDeviceListModal, type StockCheckCondition } from '@/components/inventory/StockDeviceListModal';
 import { formatNumber, formatDateTime } from '@/lib/format';
+import { PartsHistoryNote } from '@/components/inventory/PartsHistoryView';
 import type { SerializedItemResponse } from '@/types/api';
 import { useDraftState } from '@/hooks/useDraftState';
 
@@ -35,6 +36,7 @@ export function InventoryPage() {
   const [lowStockOnly, setLowStockOnly] = useDraftState(`${draftScope}lowStockOnly`, false);
   const [condition, setCondition] = useDraftState<ConditionFilter>(`${draftScope}condition`, '');
   const [deviceStatus, setDeviceStatus] = useDraftState(`${draftScope}deviceStatus`, '');
+  const [partsUnchecked, setPartsUnchecked] = useDraftState(`${draftScope}partsUnchecked`, false);   // FIX-248
   const [deviceSearchInput, setDeviceSearchInput] = useDraftState(`${draftScope}deviceSearchInput`, '');  // input ดิบ
   const [deviceQ, setDeviceQ] = useDraftState(`${draftScope}deviceQ`, '');                      // debounced → ส่ง query
   const [searchQuery, setSearchQuery] = useDraftState(`${draftScope}searchQuery`, '');
@@ -64,12 +66,13 @@ export function InventoryPage() {
 
   // มุมมองรายเครื่อง (flat ทุกรุ่น) — filter ตาม condition (chips) + status + คำค้น
   const { data: devices, isLoading: devicesLoading } = useQuery({
-    queryKey: ['inventory-serials', { page, condition, deviceStatus, deviceQ, activeBranchId }],
+    queryKey: ['inventory-serials', { page, condition, deviceStatus, partsUnchecked, deviceQ, activeBranchId }],
     enabled: viewMode === 'device',
     queryFn: () => inventoryApi.listSerials({
       page, size: 50,
       condition: condition || undefined,
       status: deviceStatus || undefined,
+      partsUnchecked: partsUnchecked || undefined,
       branchId: activeBranchId || undefined,   // กรองตามสาขาที่เลือก (Phase 2A)
       stockGroup: 'DEVICE',
       q: deviceQ || undefined,
@@ -338,6 +341,11 @@ export function InventoryPage() {
             {condition ? <>กรองเฉพาะ <span className="font-semibold">{condition === 'NEW' ? 'มือ 1' : 'มือ 2'}</span> · </> : null}
             {devices ? `${formatNumber(devices.totalElements)} เครื่อง` : ''}
           </span>
+          <label className="inline-flex min-h-[2.5rem] items-center gap-1.5">
+            <input type="checkbox" checked={partsUnchecked}
+                   onChange={(e) => { setPartsUnchecked(e.target.checked); setPage(0); }} />
+            ยังไม่ได้ตรวจอะไหล่
+          </label>
           <select className="input w-44" value={deviceStatus}
                   onChange={(e) => { setDeviceStatus(e.target.value); setPage(0); }}>
             <option value="">ทุกสถานะ</option>
@@ -390,7 +398,10 @@ export function InventoryPage() {
                       <div className="font-mono text-xs">{s.imei ?? '-'}</div>
                       <div className="font-mono text-xs text-slate-400">{s.serialNumber}</div>
                     </td>
-                    <td className="px-5 py-3 text-xs">{CONDITION_TH[s.condition] ?? s.condition}</td>
+                    <td className="px-5 py-3 text-xs">
+                      {CONDITION_TH[s.condition] ?? s.condition}
+                      <PartsHistoryNote parts={s.parts} />
+                    </td>
                     <td className="px-5 py-3"><span className={st.cls}>{st.text}</span></td>
                     <td className="px-5 py-3 text-xs text-slate-500">{formatDateTime(s.receivedAt)}</td>
                     <td className="px-5 py-3 text-right">
