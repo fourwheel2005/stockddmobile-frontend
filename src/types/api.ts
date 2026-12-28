@@ -170,6 +170,8 @@ export interface UpdateSerialRequest {
   hasCharger?: boolean;
   /** ผลตรวจสภาพมือสอง (FIX-220) — ส่ง = แทนที่ทั้งชุด · ไม่ส่ง = ไม่แตะ */
   check?: DeviceCheck;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
+  parts?: PartsHistoryRequest;
 }
 
 // ─── ผลตรวจสภาพเครื่องมือสอง (FIX-220) — โชว์ลูกค้าบนเว็บ (กล่อง "ข้อมูลสภาพเครื่อง") ───
@@ -194,6 +196,31 @@ export interface DeviceCheck {
 export interface DeviceInspection extends DeviceCheck {
   /** ตรวจเมื่อ (UTC) — ระบบประทับเองตอนบันทึกผลตรวจ/แบต */
   inspectedAt: string | null;
+}
+
+// ─── ประวัติอะไหล่และการซ่อมของ iPhone (FIX-248) ─────────────────────────────
+export type PhonePart = 'BATTERY' | 'DISPLAY' | 'REAR_CAMERA' | 'FRONT_CAMERA' | 'LOGIC_BOARD';
+/** UNVERIFIED = แผงวงจรหลักเท่านั้น · CANNOT_CHECK = ต้องบอกเหตุผลใน note */
+export type PartStatus = 'NO_RECORD' | 'GENUINE' | 'USED' | 'UNKNOWN' | 'UNFINISHED' | 'UNVERIFIED' | 'CANNOT_CHECK';
+
+export interface PartItem {
+  part: PhonePart;
+  status: PartStatus;
+  note: string | null;
+}
+
+export interface PartsHistory {
+  /** ชิ้นที่เครื่องนี้ต้องตรวจ — ว่าง = ไม่ต้อง (ไม่ใช่ iPhone มือ 2 หรือรุ่นที่ไม่แสดงประวัติ) */
+  supported: PhonePart[];
+  /** ว่าง = ยังไม่ได้ตรวจ */
+  items: PartItem[];
+  checkedAt: string | null;
+  checkedBy: string | null;
+}
+
+/** ส่งครบทุกชิ้นของรุ่น หรือไม่ส่งเลย */
+export interface PartsHistoryRequest {
+  items: PartItem[];
 }
 
 // ─── Device Service Log (ประวัติซ่อม/อะไหล่รายเครื่อง — เครื่องมือสอง) ────
@@ -267,6 +294,8 @@ export interface WizardInitialItem {
   installmentPromo?: string;
   /** ผลตรวจสภาพมือสอง (FIX-220) */
   check?: DeviceCheck;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
+  parts?: PartsHistoryRequest;
 }
 
 export interface WizardVariantBlock {
@@ -517,6 +546,8 @@ export interface SerializedItemResponse {
   grade?: DeviceGrade | null;
   /** ผลตรวจสภาพ + ตำหนิ + ตรวจเมื่อ (FIX-220) — null = ยังไม่ตรวจ */
   inspection?: DeviceInspection | null;
+  /** ประวัติอะไหล่ iPhone (FIX-248) — ไม่มี = เซิร์ฟเวอร์รุ่นเก่า */
+  parts?: PartsHistory | null;
 }
 
 /** ยอดขายแยกสาขา (Phase 2C) */
@@ -1644,6 +1675,8 @@ export interface StoreProfile {
   shippingPhone: string;
   tiktok: string;
   facebook: string;
+  /** บังคับกรอกประวัติอะไหล่ iPhone มือ 2 ก่อนเข้าสต็อก (FIX-248) */
+  partsRequired?: boolean;
   updatedBy: string;
   updatedAt: string | null;
 }
@@ -1801,6 +1834,8 @@ export interface DepositArrivalRequest {
   note?: string;
   /** ผลตรวจสภาพมือสอง (FIX-220) — ชุดเดียวกับหน้ารับเข้า */
   check?: DeviceCheck;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
+  parts?: PartsHistoryRequest;
 }
 
 

@@ -15,6 +15,8 @@ import type {
   UpdateSerialRequest,
   DeviceServiceLogRequest,
   DeviceServiceLogResponse,
+  PartsHistoryRequest,
+  PhonePart,
 } from '@/types/api';
 
 export const inventoryApi = {
@@ -35,7 +37,7 @@ export const inventoryApi = {
     api.get<PageResponse<SerializedItemResponse>>(`/inventory/${variantId}/serials`, { params }).then((r) => r.data),
 
   /** มุมมองรายเครื่อง (flat ทุกรุ่น) สำหรับหน้า Stock · productId = เฉพาะเครื่องของรุ่นนั้นทุก SKU */
-  listSerials: (params: { status?: string; condition?: 'NEW' | 'SECOND_HAND'; branchId?: string; productId?: string; stockGroup?: InventoryStockGroup; q?: string; page?: number; size?: number } = {}) =>
+  listSerials: (params: { partsUnchecked?: boolean; status?: string; condition?: 'NEW' | 'SECOND_HAND'; branchId?: string; productId?: string; stockGroup?: InventoryStockGroup; q?: string; page?: number; size?: number } = {}) =>
     api.get<PageResponse<SerializedItemResponse>>('/inventory/serials', { params }).then((r) => r.data),
 
   /**
@@ -84,8 +86,13 @@ export const inventoryApi = {
   sendToService: (serialItemId: string, req: ServiceActionRequest) =>
     api.post<SerializedItemResponse>(`/inventory/serials/${serialItemId}/service`, req).then((r) => r.data),
 
-  backToStock: (serialItemId: string) =>
-    api.post<SerializedItemResponse>(`/inventory/serials/${serialItemId}/back-to-stock`).then((r) => r.data),
+  backToStock: (serialItemId: string, parts?: PartsHistoryRequest) =>
+    api.post<SerializedItemResponse>(`/inventory/serials/${serialItemId}/back-to-stock`, parts ? { parts } : undefined)
+      .then((r) => r.data),
+
+  /** ชิ้นที่ต้องตรวจประวัติอะไหล่ของรุ่นนี้ (มือ 2) — ว่าง = ไม่ต้องตรวจ (FIX-248) */
+  partsSupport: (name: string, brand = 'Apple') =>
+    api.get<PhonePart[]>('/inventory/parts-support', { params: { name, brand } }).then((r) => r.data),
 
   /** แก้ไขข้อมูลเครื่อง (IMEI/Serial/สี/แบต/สภาพ) — แก้ที่พิมพ์ผิด */
   updateSerial: (serialItemId: string, req: UpdateSerialRequest) =>
