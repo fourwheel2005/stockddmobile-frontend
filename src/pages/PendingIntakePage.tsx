@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import { PackageOpen, Pencil, ArrowDownToLine, ImageOff, BatteryMedium } from 'lucide-react';
 import { inventoryApi } from '@/api/inventory';
 import { EditSerialModal } from '@/components/SerialsModal';
+import { BackToStockModal } from '@/components/inventory/BackToStockModal';
+import { needsPartsAtIntake } from '@/lib/partsHistory';
 import type { SerializedItemResponse } from '@/types/api';
 import { extractErrorMessage } from '@/api/client';
 import { formatTHB, formatDateTime } from '@/lib/format';
@@ -25,6 +27,7 @@ export function PendingIntakePage() {
   const items = data?.content ?? [];
 
   const [editing, setEditing] = useState<SerializedItemResponse | null>(null);
+  const [checkingParts, setCheckingParts] = useState<SerializedItemResponse | null>(null);   // FIX-248
 
   const receive = useMutation({
     mutationFn: (id: string) => inventoryApi.backToStock(id),
@@ -113,7 +116,7 @@ export function PendingIntakePage() {
                         className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
                   <Pencil className="h-4 w-4" /> แก้ไข / เพิ่มรูป
                 </button>
-                <button type="button" onClick={() => receive.mutate(it.id)} disabled={receive.isPending}
+                <button type="button" onClick={() => (needsPartsAtIntake(it) ? setCheckingParts(it) : receive.mutate(it.id))} disabled={receive.isPending}
                         className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
                   <ArrowDownToLine className="h-4 w-4" /> รับเข้าสต็อก
                 </button>
@@ -123,6 +126,14 @@ export function PendingIntakePage() {
         })}
       </div>
 
+      {checkingParts && (
+        <BackToStockModal item={checkingParts} onClose={() => setCheckingParts(null)}
+                          onDone={() => {
+                            qc.invalidateQueries({ queryKey: ['pending-intake'] });
+                            qc.invalidateQueries({ queryKey: ['inventory'] });
+                            qc.invalidateQueries({ queryKey: ['inventory-serials'] });
+                          }} />
+      )}
       {editing && (
         <EditSerialModal
           item={editing}

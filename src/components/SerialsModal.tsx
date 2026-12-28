@@ -18,6 +18,10 @@ import { ImageEditor } from '@/components/MultiImageUpload';
 import { ImeiInput } from '@/components/ImeiInput';
 import { imeiProblem } from '@/lib/imei';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
+import { BackToStockModal } from '@/components/inventory/BackToStockModal';
+import { PartsHistoryFields } from '@/components/inventory/PartsHistoryFields';
+import { usePartsRule } from '@/hooks/usePartsRule';
+import { needsPartsAtIntake, partsFormFrom, partsFormProblem, partsRequest, type PartsForm } from '@/lib/partsHistory';
 import { checkFormFrom, checkRequest } from '@/lib/deviceCheck';
 import type { SerializedStatus, ServiceState, SerializedItemResponse, SerializedCondition, AcquisitionType, DeviceServiceType, VariantResponse } from '@/types/api';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
@@ -121,6 +125,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
 
+  const [checkingParts, setCheckingParts] = useState<SerializedItemResponse | null>(null);   // FIX-248
   const backToStock = useMutation({
     mutationFn: (id: string) => inventoryApi.backToStock(id),
     onSuccess: () => {
@@ -326,7 +331,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
                                 title={s.status === 'RETURNED'
                                   ? 'รับคืนจากลูกค้า ตรวจสภาพผ่าน — คืนเข้าสต็อก'
                                   : 'ซ่อม/เคลมเสร็จ — คืนเข้าสต็อก'}
-                                onClick={() => backToStock.mutate(s.id)}>
+                                onClick={() => (needsPartsAtIntake(s) ? setCheckingParts(s) : backToStock.mutate(s.id))}>
                           <Undo2 className="h-4 w-4" />
                         </button>
                       )}
@@ -366,6 +371,13 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
       </div>
     </div>
 
+    {checkingParts && (
+      <BackToStockModal item={checkingParts} onClose={() => setCheckingParts(null)}
+                        onDone={() => {
+                          qc.invalidateQueries({ queryKey: ['serials', variantId] });
+                          qc.invalidateQueries({ queryKey: ['inventory'] });
+                        }} />
+    )}
     {editing && (
       <EditSerialModal
         item={editing}
@@ -582,6 +594,9 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
   const [accessoriesTouched, setAccessoriesTouched] = useDraftState(`${draftScope}accessoriesTouched`, item.hasBox != null || item.hasCharger != null);
   const [check, setCheck] = useDraftState(`${draftScope}check`, () => checkFormFrom(item.inspection));
   const isSecondHand = condition !== 'NEW';
+  // ประวัติอะไหล่ (FIX-248) — หน้าแก้ไขไม่บังคับ แต่ที่ตรวจไว้แล้วลบทิ้งไม่ได้
+  const [parts, setParts] = useDraftState<PartsForm>(`${draftScope}parts`, () => partsFormFrom(item.parts));
+  const partsRule = { ...usePartsRule(item.productName, null, isSecondHand), required: (item.parts?.items.length ?? 0) > 0 };
   // ผ่อนดาวน์ มือ 2 (รายเครื่อง) — กรอกที่นี่ เว็บหน้าร้านดึงไปแสดง
   const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, item.downPayment != null ? String(item.downPayment) : '');
   const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, item.installmentPromo ?? '');
@@ -637,7 +652,7 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
       installmentPromo: instPromo.trim() || null,
       ...(isSecondHand && accessoriesTouched ? { hasBox, hasCharger } : {}),
       // ชุดเต็มเสมอ (ล้างได้) · ไม่เปลี่ยน = backend ไม่ประทับ "ตรวจเมื่อ" ใหม่
-      ...(isSecondHand ? { check: checkRequest(check, true) } : {}),
+      ...(isSecondHand ? { check: checkRequest(check, true), parts: partsRequest(parts, partsRule.supported) } : {}),
     }),
     onSuccess: () => {
       toast.success('แก้ไขเครื่องแล้ว');
@@ -661,6 +676,8 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
     const imeiError = (imei.trim() !== (item.imei ?? '') ? imeiProblem(imei) : null)
       ?? (imei2.trim() !== (item.imei2 ?? '') ? imeiProblem(imei2, 'IMEI 2') : null);
     if (imeiError) { toast.error(imeiError); return; }
+    const partsError = isSecondHand ? partsFormProblem(parts, partsRule) : null;
+    if (partsError) { toast.error(partsError); return; }
     save.mutate();
   };
 
@@ -794,6 +811,7 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
               )}
             </div>
           )}
+          {isSecondHand && <PartsHistoryFields rule={partsRule} value={parts} onChange={setParts} />}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
               รูปเครื่องนี้ <span className="font-normal text-slate-400">(เพิ่ม/ลบ/ตั้งปกได้)</span>

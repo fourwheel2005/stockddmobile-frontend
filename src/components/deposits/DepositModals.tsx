@@ -22,6 +22,9 @@ import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { useBranchStore } from '@/stores/branchStore';
 import { cancelEffects, cancelPlan, defaultRefundMethod, type CancelMode } from '@/lib/depositCancel';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
+import { PartsHistoryFields } from '@/components/inventory/PartsHistoryFields';
+import { usePartsRule } from '@/hooks/usePartsRule';
+import { partsFormProblem, partsRequest, type PartsForm } from '@/lib/partsHistory';
 import { phoneProblem } from '@/lib/phone';
 import { PhoneInput } from '@/components/PhoneInput';
 import { EMPTY_CHECK, checkRequest } from '@/lib/deviceCheck';
@@ -506,6 +509,8 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
   const [hasBox, setHasBox] = useDraftState(`${draftScope}hasBox`, false);
   const [hasCharger, setHasCharger] = useDraftState(`${draftScope}hasCharger`, false);
   const [check, setCheck] = useDraftState(`${draftScope}check`, EMPTY_CHECK);   // ผลตรวจสภาพมือสอง (FIX-220)
+  const [parts, setParts] = useDraftState<PartsForm>(`${draftScope}parts`, {});   // ประวัติอะไหล่ (FIX-248)
+  const partsRule = usePartsRule(deposit.productName, null, isSecond);
   const [images, setImages] = useDraftState<string[]>(`${draftScope}images`, []);
   const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, '');
   const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, '');
@@ -517,7 +522,8 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
   const error = (!imeiLess ? imeiProblem(imei) : null)
     ?? (!effectiveSerial ? (imeiLess ? 'กรอก Serial ของเครื่อง (iPad ไม่มี IMEI)' : 'กรอก IMEI (15 หลัก) หรือ Serial ของเครื่องที่ถึง') : null)
     ?? (!color.trim() || !storage.trim() ? 'กรอกสีและความจุ' : null)
-    ?? (battery.trim() !== '' && !(Number(battery) >= 0 && Number(battery) <= 100) ? 'แบตต้องอยู่ระหว่าง 0–100' : null);
+    ?? (battery.trim() !== '' && !(Number(battery) >= 0 && Number(battery) <= 100) ? 'แบตต้องอยู่ระหว่าง 0–100' : null)
+    ?? (isSecond ? partsFormProblem(parts, partsRule) : null);
 
   // ผ่อนรายเครื่อง (มือ 2) → JSON แบบเดียวกับหน้ารับเข้า (กรองแถวไม่ครบทิ้ง)
   const termsJson = (): string | undefined => {
@@ -547,6 +553,7 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
       hasBox: isSecond ? hasBox : undefined,
       hasCharger: isSecond ? hasCharger : undefined,
       check: isSecond ? checkRequest(check) : undefined,
+      parts: isSecond ? partsRequest(parts, partsRule.supported) : undefined,
       imageUrls: images.length ? images : undefined,
       downPayment: isSecond && downPayment.trim() !== '' ? Number(downPayment) : undefined,
       installmentTerms: isSecond ? termsJson() : undefined,
@@ -633,6 +640,7 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
         </div>
       )}
       {isSecond && <DeviceCheckFields value={check} onChange={setCheck} />}
+      {isSecond && <PartsHistoryFields rule={partsRule} value={parts} onChange={setParts} />}
       {isSecond && (
         <div className="space-y-1.5 rounded-md border border-amber-200 bg-amber-50/60 p-2">
           <div className="text-xs font-semibold text-amber-900">
