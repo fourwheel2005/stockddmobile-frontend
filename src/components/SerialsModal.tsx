@@ -121,6 +121,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
       toast.success('บันทึกสถานะบริการแล้ว');
       qc.invalidateQueries({ queryKey: ['serials', variantId] });
       qc.invalidateQueries({ queryKey: ['inventory'] });
+      qc.invalidateQueries({ queryKey: ['inventory-serials'] });
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
@@ -132,6 +133,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
       toast.success('คืนเครื่องเข้าสต็อกแล้ว');
       qc.invalidateQueries({ queryKey: ['serials', variantId] });
       qc.invalidateQueries({ queryKey: ['inventory'] });
+      qc.invalidateQueries({ queryKey: ['inventory-serials'] });
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   });
@@ -376,6 +378,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
                         onDone={() => {
                           qc.invalidateQueries({ queryKey: ['serials', variantId] });
                           qc.invalidateQueries({ queryKey: ['inventory'] });
+                          qc.invalidateQueries({ queryKey: ['inventory-serials'] });
                         }} />
     )}
     {editing && (
@@ -386,6 +389,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
         onSaved={() => {
           qc.invalidateQueries({ queryKey: ['serials', variantId] });
           qc.invalidateQueries({ queryKey: ['inventory'] });
+          qc.invalidateQueries({ queryKey: ['inventory-serials'] });
         }}
         // แก้มือเครื่องแล้วไม่ตรงมือ SKU → เปิด modal ย้าย SKU ต่อทันที (กัน "ผสม 1+2" ค้าง — FIX-115)
         onConditionMismatch={(updated) => {
@@ -419,6 +423,7 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
           setMoveFor(null);
           qc.invalidateQueries({ queryKey: ['serials', variantId] });
           qc.invalidateQueries({ queryKey: ['inventory'] });
+          qc.invalidateQueries({ queryKey: ['inventory-serials'] });
           qc.invalidateQueries({ queryKey: ['product'] });
         }}
       />
@@ -596,7 +601,12 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
   const isSecondHand = condition !== 'NEW';
   // ประวัติอะไหล่ (FIX-248) — หน้าแก้ไขไม่บังคับ แต่ที่ตรวจไว้แล้วลบทิ้งไม่ได้
   const [parts, setParts] = useDraftState<PartsForm>(`${draftScope}parts`, () => partsFormFrom(item.parts));
-  const partsRule = { ...usePartsRule(item.productName, null, isSecondHand), required: (item.parts?.items.length ?? 0) > 0 };
+  // เครื่องที่เป็นมือ 2 อยู่แล้ว เซิร์ฟเวอร์บอกชิ้นมากับเครื่อง · ถามใหม่เฉพาะตอนเปลี่ยนมือ 1 เป็นมือ 2 ในฟอร์มนี้
+  const known = item.condition !== 'NEW' ? item.parts?.supported : undefined;
+  const asked = usePartsRule(item.productName, null, isSecondHand && !known);
+  const partsRule = {
+    ...asked, ...(known ? { supported: known } : {}), required: (item.parts?.items.length ?? 0) > 0,
+  };
   // ผ่อนดาวน์ มือ 2 (รายเครื่อง) — กรอกที่นี่ เว็บหน้าร้านดึงไปแสดง
   const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, item.downPayment != null ? String(item.downPayment) : '');
   const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, item.installmentPromo ?? '');
@@ -652,7 +662,8 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
       installmentPromo: instPromo.trim() || null,
       ...(isSecondHand && accessoriesTouched ? { hasBox, hasCharger } : {}),
       // ชุดเต็มเสมอ (ล้างได้) · ไม่เปลี่ยน = backend ไม่ประทับ "ตรวจเมื่อ" ใหม่
-      ...(isSecondHand ? { check: checkRequest(check, true), parts: partsRequest(parts, partsRule.supported) } : {}),
+      ...(isSecondHand ? { check: checkRequest(check, true) } : {}),
+      parts: isSecondHand ? partsRequest(parts, partsRule.supported) : undefined,
     }),
     onSuccess: () => {
       toast.success('แก้ไขเครื่องแล้ว');

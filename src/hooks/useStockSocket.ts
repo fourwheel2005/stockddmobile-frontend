@@ -16,6 +16,7 @@ const devLog = (...args: unknown[]) => {
  */
 const STOCK_INVALIDATION_KEYS: Array<readonly unknown[]> = [
   ['inventory'],
+  ['inventory-serials'],
   ['transactions'],
   ['products'],
   ['in-stock-items'],

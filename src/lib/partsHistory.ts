@@ -61,12 +61,16 @@ export function partsProblem(form: PartsForm, supported: PhonePart[], required: 
   return noReason.length > 0 ? `บอกเหตุผลที่ตรวจไม่ได้: ${names(noReason)}` : null;
 }
 
-interface Rule { supported: PhonePart[]; required: boolean; loading: boolean }
+interface Rule { supported: PhonePart[]; required: boolean; loading: boolean; failed?: boolean }
 
 /** ฟอร์มที่มีเครื่องเดียว (มือ 2) */
 export function partsFormProblem(form: PartsForm | undefined, rule: Rule): string | null {
-  return rule.loading ? 'กำลังโหลดรายการอะไหล่ของรุ่นนี้ รอสักครู่แล้วบันทึกใหม่'
-    : partsProblem(form ?? {}, rule.supported, rule.required);
+  if (rule.loading) return 'กำลังโหลดรายการอะไหล่ของรุ่นนี้ รอสักครู่แล้วบันทึกใหม่';
+  // โหลดไม่ได้ = ไม่รู้ว่าต้องส่งชิ้นใด → ห้ามบันทึกโดยทิ้งค่าที่กรอกไว้เงียบ ๆ
+  if (rule.failed && (rule.required || Object.values(form ?? {}).some(touched))) {
+    return 'โหลดรายการอะไหล่ของรุ่นนี้ไม่ได้ กด "ลองใหม่" ก่อนบันทึก';
+  }
+  return partsProblem(form ?? {}, rule.supported, rule.required);
 }
 
 /** หลายเครื่องในฟอร์มเดียว: ชี้เครื่องแรกที่ยังไม่ครบ · no = ลำดับบนจอ · ส่งมาเฉพาะเครื่องมือ 2 */

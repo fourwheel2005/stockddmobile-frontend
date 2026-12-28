@@ -57,17 +57,18 @@ export function PartsHistoryFields({ rule, value, onChange }: {
         const input = value[part] ?? EMPTY;
         const needsReason = input.status === 'CANNOT_CHECK' && !input.note.trim();
         return (
-          <div key={part} className="grid items-center gap-1.5 sm:grid-cols-[8.5rem_11rem_1fr]">
-            <span className="text-xs font-semibold text-slate-600">{PART_LABEL[part]}</span>
+          // ช่องหมายเหตุขึ้นบรรทัดใหม่เองเมื่อหน้าต่างแคบ
+          <div key={part} className="flex flex-wrap items-center gap-1.5">
+            <span className="w-full text-xs font-semibold text-slate-600 sm:w-[8.5rem]">{PART_LABEL[part]}</span>
             <select aria-label={`สถานะ${PART_LABEL[part]}`} value={input.status}
                     onChange={(e) => set(part, { status: e.target.value as PartStatus | '' })}
-                    className={`input min-h-[2.5rem] py-1 text-sm ${input.status ? TONE[PART_STATUS[input.status].tone] : ''}`}>
+                    className={`input min-h-[2.5rem] py-1 text-sm sm:w-44 ${input.status ? TONE[PART_STATUS[input.status].tone] : ''}`}>
               <option value="">— เลือก —</option>
               {statusesFor(part).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
             <input aria-label={`หมายเหตุ${PART_LABEL[part]}`} aria-invalid={needsReason || undefined} maxLength={120}
                    placeholder={input.status === 'CANNOT_CHECK' ? 'เหตุผลที่ตรวจไม่ได้ (ต้องกรอก)' : 'หมายเหตุ (ไม่บังคับ)'}
-                   className={`input min-h-[2.5rem] py-1 text-sm ${needsReason ? 'border-red-500' : ''}`}
+                   className={`input min-h-[2.5rem] py-1 text-sm sm:w-auto sm:min-w-[14rem] sm:flex-1 ${needsReason ? 'border-red-500' : ''}`}
                    value={input.note} onChange={(e) => set(part, { note: e.target.value })} />
           </div>
         );

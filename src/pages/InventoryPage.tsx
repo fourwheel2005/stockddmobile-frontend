@@ -28,6 +28,9 @@ const CONDITION_TH: Record<string, string> = {
   NEW: 'มือ 1', SECOND_HAND: 'มือ 2', LIKE_NEW: 'สภาพดี', REFURBISHED: 'รีเฟอร์บ', DEFECTIVE: 'ชำรุด',
 };
 
+/** สถานะที่ตัวกรอง "ยังไม่ได้ตรวจอะไหล่" มีเครื่องให้ดู (เซิร์ฟเวอร์กรองเฉพาะเครื่องที่ยังอยู่ร้าน) */
+const IN_SHOP = ['', 'IN_STOCK', 'RESERVED'];
+
 export function InventoryPage() {
   const draftScope = 'inventory.page:';   // FIX-242: ร่างอัตโนมัติ (รอด Refresh)
   const [viewMode, setViewMode] = useDraftState<ViewMode>(`${draftScope}viewMode`, 'device');
@@ -79,6 +82,11 @@ export function InventoryPage() {
     }),
   });
 
+  // แก้เครื่องสุดท้ายของหน้าสุดท้ายแล้วหน้านั้นหายไป → ถอยกลับหน้าที่ยังมีเครื่อง
+  useEffect(() => {
+    if (devices && page > 0 && page >= devices.totalPages) setPage(Math.max(0, devices.totalPages - 1));
+  }, [devices, page]);
+
   const { data: summary } = useQuery({
     queryKey: ['inventory-summary', activeBranchId],
     queryFn: () => inventoryApi.summary(activeBranchId || undefined),
@@ -94,6 +102,7 @@ export function InventoryPage() {
 
   const pickCondition = (c: ConditionFilter) => {
     setCondition(c); setPage(0);
+    if (c === 'NEW') setPartsUnchecked(false);   // มือ 1 ไม่ต้องตรวจอะไหล่
     if (viewMode === 'accessory') setViewMode('device');
     if (viewMode === 'device' || viewMode === 'accessory') setDeviceStatus('IN_STOCK');
   };
@@ -343,11 +352,18 @@ export function InventoryPage() {
           </span>
           <label className="inline-flex min-h-[2.5rem] items-center gap-1.5">
             <input type="checkbox" checked={partsUnchecked}
-                   onChange={(e) => { setPartsUnchecked(e.target.checked); setPage(0); }} />
+                   onChange={(e) => {
+                     setPartsUnchecked(e.target.checked); setPage(0);
+                     if (e.target.checked && !IN_SHOP.includes(deviceStatus)) setDeviceStatus('');
+                     if (e.target.checked && condition === 'NEW') setCondition('');
+                   }} />
             ยังไม่ได้ตรวจอะไหล่
           </label>
           <select className="input w-44" value={deviceStatus}
-                  onChange={(e) => { setDeviceStatus(e.target.value); setPage(0); }}>
+                  onChange={(e) => {
+                    setDeviceStatus(e.target.value); setPage(0);
+                    if (!IN_SHOP.includes(e.target.value)) setPartsUnchecked(false);
+                  }}>
             <option value="">ทุกสถานะ</option>
             <option value="IN_STOCK">พร้อมขาย</option>
             <option value="RESERVED">จองแล้ว</option>

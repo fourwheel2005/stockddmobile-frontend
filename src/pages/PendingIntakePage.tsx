@@ -140,6 +140,7 @@ export function PendingIntakePage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             qc.invalidateQueries({ queryKey: ['pending-intake'] });
+            qc.invalidateQueries({ queryKey: ['inventory-serials'] });
           }}
         />
       )}

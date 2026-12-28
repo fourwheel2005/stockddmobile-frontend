@@ -16,6 +16,21 @@ export interface PartsRule {
 
 const NONE: PhonePart[] = [];
 
+/** typed = ชื่อบนจอ · asked = ชื่อที่ถามเซิร์ฟเวอร์ไปแล้ว (ตามหลัง typed ตอนกำลังพิมพ์) */
+export function partsRuleOf(s: {
+  enabled: boolean; typed: string; asked: string; required: boolean;
+  pending: boolean; failed: boolean; data: PhonePart[] | undefined;
+}): Omit<PartsRule, 'retry'> {
+  const settled = s.typed === s.asked;
+  const on = s.enabled && s.asked !== '';
+  return {
+    supported: on && settled ? s.data ?? NONE : NONE,
+    required: s.required,
+    loading: s.enabled && (!settled || (on && s.pending)),
+    failed: on && settled && s.failed,
+  };
+}
+
 /** FIX-248: รุ่นนี้ต้องตรวจอะไหล่ชิ้นใด และร้านบังคับไหม · enabled = ฟอร์มนี้มีเครื่องมือ 2 */
 export function usePartsRule(productName: string | null | undefined, brand: string | null | undefined,
                              enabled: boolean): PartsRule {
@@ -35,10 +50,11 @@ export function usePartsRule(productName: string | null | undefined, brand: stri
   });
   const profile = useStoreProfile();
   return {
-    supported: on && typed === name ? support.data ?? NONE : NONE,
-    required: profile.data?.partsRequired ?? false,
-    loading: enabled && (typed !== name || (on && support.isLoading)),
-    failed: on && support.isError,
+    // isPending ไม่ใช่ isLoading: ตอนออฟไลน์คำถามถูกพักไว้ ยังถือว่าไม่ได้คำตอบ
+    ...partsRuleOf({
+      enabled, typed, asked: name, required: profile.data?.partsRequired ?? false,
+      pending: support.isPending, failed: support.isError, data: support.data,
+    }),
     retry: () => { void support.refetch(); },
   };
 }

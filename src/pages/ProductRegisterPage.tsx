@@ -608,7 +608,7 @@ export function ProductRegisterPage() {
 
     let validItems: Array<{
       serialNumber: string; stockCode?: string; imei?: string; condition?: Condition;
-      batteryHealth?: number; hasBox?: boolean; hasCharger?: boolean; check?: DeviceCheck; parts?: PartsHistoryRequest; deviceColor?: string; modelNumber?: string;
+      batteryHealth?: number; hasBox?: boolean; hasCharger?: boolean; check?: DeviceCheck; parts: PartsHistoryRequest | undefined; deviceColor?: string; modelNumber?: string;
       deviceStorage?: string; deviceNetwork?: string;
       acquisitionType?: AcquisitionType; purchasePrice?: number; sellingPrice?: number;
       warrantyTerms?: string; warrantyExpire?: string; imageUrls?: string[];

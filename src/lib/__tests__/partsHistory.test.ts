@@ -90,6 +90,13 @@ describe('parts history (FIX-248)', () => {
     expect(partsRowsProblem([], rule)).toBeNull();   // มีแต่มือ 1
   });
 
+  it('never drops typed values because the list of parts could not be loaded', () => {
+    const rule = { supported: [], required: false, loading: false, failed: true };
+    expect(partsRowsProblem([{ no: 2, form: allNoRecord(IPHONE_11) }], rule)).toMatch(/เครื่องที่ 2.*ลองใหม่/);
+    expect(partsRowsProblem([{ no: 1, form: {} }], rule)).toBeNull();                         // ไม่ได้กรอก และร้านไม่บังคับ
+    expect(partsRowsProblem([{ no: 1, form: {} }], { ...rule, required: true })).toContain('ลองใหม่');
+  });
+
   it('round-trips what was saved', () => {
     expect(partsRequest(partsFormFrom(saved), IPHONE_11)).toEqual({ items: saved.items });
     expect(partsFormFrom(null)).toEqual({});

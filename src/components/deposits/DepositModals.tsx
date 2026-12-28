@@ -510,7 +510,7 @@ export function DepositArrivalModal({ deposit, onClose, onDone }: {
   const [hasCharger, setHasCharger] = useDraftState(`${draftScope}hasCharger`, false);
   const [check, setCheck] = useDraftState(`${draftScope}check`, EMPTY_CHECK);   // ผลตรวจสภาพมือสอง (FIX-220)
   const [parts, setParts] = useDraftState<PartsForm>(`${draftScope}parts`, {});   // ประวัติอะไหล่ (FIX-248)
-  const partsRule = usePartsRule(deposit.productName, null, isSecond);
+  const partsRule = usePartsRule(deposit.productName, deposit.productBrand, isSecond);
   const [images, setImages] = useDraftState<string[]>(`${draftScope}images`, []);
   const [downPayment, setDownPayment] = useDraftState(`${draftScope}downPayment`, '');
   const [instPromo, setInstPromo] = useDraftState(`${draftScope}instPromo`, '');

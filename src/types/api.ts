@@ -170,8 +170,8 @@ export interface UpdateSerialRequest {
   hasCharger?: boolean;
   /** ผลตรวจสภาพมือสอง (FIX-220) — ส่ง = แทนที่ทั้งชุด · ไม่ส่ง = ไม่แตะ */
   check?: DeviceCheck;
-  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
-  parts?: PartsHistoryRequest;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — undefined = ไม่แตะ · บังคับเขียนช่องนี้เสมอ กันลืมส่ง */
+  parts: PartsHistoryRequest | undefined;
 }
 
 // ─── ผลตรวจสภาพเครื่องมือสอง (FIX-220) — โชว์ลูกค้าบนเว็บ (กล่อง "ข้อมูลสภาพเครื่อง") ───
@@ -294,8 +294,8 @@ export interface WizardInitialItem {
   installmentPromo?: string;
   /** ผลตรวจสภาพมือสอง (FIX-220) */
   check?: DeviceCheck;
-  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
-  parts?: PartsHistoryRequest;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — undefined = ไม่แตะ · บังคับเขียนช่องนี้เสมอ กันลืมส่ง */
+  parts: PartsHistoryRequest | undefined;
 }
 
 export interface WizardVariantBlock {
@@ -1708,6 +1708,7 @@ export interface DeviceDeposit {
   customerPhone: string | null;
   productId: string;
   productName: string;
+  productBrand?: string | null;
   variantId: string | null;
   sku: string | null;
   serialItemId: string | null;
@@ -1834,8 +1835,8 @@ export interface DepositArrivalRequest {
   note?: string;
   /** ผลตรวจสภาพมือสอง (FIX-220) — ชุดเดียวกับหน้ารับเข้า */
   check?: DeviceCheck;
-  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ไม่ส่ง = ไม่แตะ */
-  parts?: PartsHistoryRequest;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — undefined = ไม่แตะ · บังคับเขียนช่องนี้เสมอ กันลืมส่ง */
+  parts: PartsHistoryRequest | undefined;
 }
 
 
