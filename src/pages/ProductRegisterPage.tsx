@@ -28,8 +28,11 @@ import { MultiImageUpload, ImageEditor } from '@/components/MultiImageUpload';
 import { InstallmentPlansEditor } from '@/components/products/InstallmentPlansEditor';
 import { serializePlans, type InstallmentPlan } from '@/lib/installment';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
+import { PartsHistoryFields } from '@/components/inventory/PartsHistoryFields';
+import { usePartsRule, type PartsRule } from '@/hooks/usePartsRule';
+import { partsRequest, partsRowsProblem, type PartsForm } from '@/lib/partsHistory';
 import { EMPTY_CHECK, checkRequest, type DeviceCheckForm } from '@/lib/deviceCheck';
-import type { DeviceCheck } from '@/types/api';
+import type { DeviceCheck, PartsHistoryRequest } from '@/types/api';
 
 /* ─── ตัวเลือกแนะนำ ─────────────────────────────────────────────────── */
 /** ดึงสินค้าหน้าเดียวพอ (ร้านมีรุ่นหลักสิบ) มาทำ autocomplete เลขรุ่น */
@@ -79,6 +82,8 @@ interface ItemRow {
   hasCharger: boolean;
   /** ผลตรวจสภาพมือสอง (FIX-220) — โชว์ลูกค้าบนเว็บ */
   check: DeviceCheckForm;
+  /** ประวัติอะไหล่ iPhone มือ 2 (FIX-248) */
+  parts: PartsForm;
   deviceColor: string;
   modelNumber: string;
   deviceStorage: string;
@@ -128,7 +133,7 @@ interface FormValues {
 
 const EMPTY_ITEM: ItemRow = {
   serialNumber: '', imei: '',
-  condition: 'NEW', batteryHealth: '', hasBox: false, hasCharger: false, check: EMPTY_CHECK, deviceColor: '', modelNumber: '',
+  condition: 'NEW', batteryHealth: '', hasBox: false, hasCharger: false, check: EMPTY_CHECK, parts: {}, deviceColor: '', modelNumber: '',
   deviceStorage: '', deviceNetwork: '', warrantyTerms: '', warrantyExpire: '',
   acquisitionType: 'PURCHASE', purchasePrice: '', sellingPrice: '', imageUrls: [],
   downPayment: '', installmentTerms: [], installmentPromo: '', installmentPlans: [],
@@ -515,6 +520,10 @@ export function ProductRegisterPage() {
     }
   }, [existingProduct, categoryIdW, setValue]);
 
+  const brandW = useWatch({ control, name: 'brand' });
+  const partsRule = usePartsRule(name, brandW,   // FIX-248
+    productKind === 'phone' && (itemsW ?? []).some((it) => it?.condition === 'SECOND_HAND'));
+
   /* FIX-238: ยิงสแกนลงผิดที่ (ช่อง IMEI ที่มีเลขแล้ว / ปุ่ม / ช่องสี-ราคา-มือ) → เดิมเลขหายเงียบ = เครื่องหาย 1
      ตอนนี้ดักแล้วใส่เป็นเครื่อง: เติมแถวว่างแถวแรก ไม่มีก็เพิ่มแถวใหม่ (ลอกสี/ความจุจากแถวล่าสุด)
      อุปกรณ์เสริมแบบ Serial มีตัวดักของตัวเองใน AccessorySerialList */
@@ -599,7 +608,7 @@ export function ProductRegisterPage() {
 
     let validItems: Array<{
       serialNumber: string; stockCode?: string; imei?: string; condition?: Condition;
-      batteryHealth?: number; hasBox?: boolean; hasCharger?: boolean; check?: DeviceCheck; deviceColor?: string; modelNumber?: string;
+      batteryHealth?: number; hasBox?: boolean; hasCharger?: boolean; check?: DeviceCheck; parts?: PartsHistoryRequest; deviceColor?: string; modelNumber?: string;
       deviceStorage?: string; deviceNetwork?: string;
       acquisitionType?: AcquisitionType; purchasePrice?: number; sellingPrice?: number;
       warrantyTerms?: string; warrantyExpire?: string; imageUrls?: string[];
@@ -636,6 +645,7 @@ export function ProductRegisterPage() {
           hasCharger: it.condition !== 'NEW' ? !!it.hasCharger : undefined,
           // ผลตรวจสภาพมือสอง (FIX-220) — ร่างเก่าไม่มี check → ไม่ส่ง
           check: it.condition !== 'NEW' && it.check ? checkRequest(it.check) : undefined,
+          parts: it.condition !== 'NEW' ? partsRequest(it.parts ?? {}, partsRule.supported) : undefined,   // FIX-248
           // สี/ความจุ/เครือข่าย/เลขรุ่น/ประกัน = รายเครื่อง (รับคละในล็อตเดียวได้)
           // เลขรุ่นเว้น = ใช้ค่าระดับรุ่น (Product.modelNumber) เป็น default
           deviceColor: blank(it.deviceColor),
@@ -671,6 +681,14 @@ export function ProductRegisterPage() {
           scrollToSection('section-stock');
           return null;
         }
+      }
+      // ประวัติอะไหล่ iPhone มือ 2 (FIX-248)
+      const partsError = productKind === 'phone' ? partsRowsProblem(d.items.flatMap((it, i) =>
+        (hasIdentity(it) && it.condition !== 'NEW' ? [{ no: i + 1, form: it.parts }] : [])), partsRule) : null;
+      if (partsError) {
+        toast.error(partsError, { duration: 5000 });
+        scrollToSection('section-stock');
+        return null;
       }
       // มือ 1 ต้องมีสี+ความจุ (variant ห้าม null) — กัน SKU สีว่างหลุดขึ้นเว็บ (FIX-087: บล็อกจริง)
       // เฉพาะ "มือถือ" เท่านั้น — อุปกรณ์เสริม (Quick-Add) ไม่มีช่องสี/ความจุให้กรอก
@@ -1161,7 +1179,7 @@ export function ProductRegisterPage() {
                                   onRemove={() => fields.length > 1 ? remove(idx) : null}
                                   disableRemove={fields.length === 1}
                                   unitLabel="เครื่อง" baseSku={skuVal}
-                                  flagMissingSpec={flagMissingSpec} imeiLess={imeiLess} />
+                                  flagMissingSpec={flagMissingSpec} imeiLess={imeiLess} partsRule={partsRule} />
                       ))}
                       <button type="button"
                               onClick={() => append(nextItemDefaults(), { focusName: `items.${fields.length}.${identityField}` })}
@@ -1344,8 +1362,10 @@ function FieldRow({
 
 function ItemCard({
   idx, register, control, setValue, getValues, onRemove, disableRemove, unitLabel = 'เครื่อง', baseSku = '',
-  flagMissingSpec = false, imeiLess = false,
+  flagMissingSpec = false, imeiLess = false, partsRule,
 }: {
+  /** รุ่นนี้ต้องตรวจอะไหล่ชิ้นใด (FIX-248) */
+  partsRule: PartsRule;
   idx: number;
   /** iPad ไม่มี IMEI (FIX-203) — ปิดช่อง IMEI, Serial เป็นช่องหลัก */
   imeiLess?: boolean;
@@ -1367,6 +1387,7 @@ function ItemCard({
   const hasBox = useWatch({ control, name: `items.${idx}.hasBox` }) ?? false;
   const hasCharger = useWatch({ control, name: `items.${idx}.hasCharger` }) ?? false;
   const check = useWatch({ control, name: `items.${idx}.check` }) ?? EMPTY_CHECK;   // FIX-220
+  const parts = (useWatch({ control, name: `items.${idx}.parts` }) as PartsForm | undefined) ?? {};   // FIX-248
   const warrantyTerms = useWatch({ control, name: `items.${idx}.warrantyTerms` }) ?? '';
   const imeiValue = useWatch({ control, name: `items.${idx}.imei` }) ?? '';   // ตัวนับ 14/15 (FIX-211)
   /* มือ 2 ระบุวันจริงได้เสมอ; มือ 1 โชว์เมื่อ activate แล้ว (ก่อน activate ยังไม่มีวันหมดที่แม่นยำ). */
@@ -1650,6 +1671,14 @@ function ItemCard({
         <div className="mt-2">
           <DeviceCheckFields value={check}
                              onChange={(next) => setValue(`items.${idx}.check`, next, { shouldDirty: true })} />
+        </div>
+      )}
+
+      {/* ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — เฉพาะเครื่อง ไม่คัดลอกจากเครื่องก่อนหน้า */}
+      {condition !== 'NEW' && (
+        <div className="mt-2">
+          <PartsHistoryFields rule={partsRule} value={parts}
+                              onChange={(next) => setValue(`items.${idx}.parts`, next, { shouldDirty: true })} />
         </div>
       )}
 

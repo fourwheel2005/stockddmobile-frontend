@@ -20,6 +20,9 @@ import { PurchaseSourcePicker } from './PurchaseSourcePicker';
 import { isAccessoryProduct, isImeiLessProduct } from '@/lib/productKind';
 import { serializePlans, type InstallmentPlan } from '@/lib/installment';
 import { DeviceCheckFields } from '@/components/inventory/DeviceCheckFields';
+import { PartsHistoryFields } from '@/components/inventory/PartsHistoryFields';
+import { usePartsRule } from '@/hooks/usePartsRule';
+import { partsRequest, partsRowsProblem, type PartsForm } from '@/lib/partsHistory';
 import { EMPTY_CHECK, checkRequest, isCheckEmpty, type DeviceCheckForm } from '@/lib/deviceCheck';
 import type {
   AcquisitionType, ProductDetail, VariantResponse, WizardInitialItem, WizardVariantBlock,
@@ -65,6 +68,7 @@ interface DeviceRow {
   hasBox: boolean;          // อุปกรณ์เครื่องมือสอง (FIX-108)
   hasCharger: boolean;
   check: DeviceCheckForm;   // ผลตรวจสภาพมือสอง (FIX-220) — โชว์ลูกค้าบนเว็บ
+  parts?: PartsForm;        // ประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ร่างเก่าไม่มี
   imageUrls: string[];
   // ผ่อนรายเครื่อง (มือ 2) — เว็บหน้าร้านดึงไปแสดง
   downPayment: string;
@@ -162,6 +166,8 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
     setRows((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const removeRow = (i: number) => setRows((p) => (p.length > 1 ? p.filter((_, j) => j !== i) : p));
 
+  const partsRule = usePartsRule(product.name, product.brand, rows.some((r) => r.condition !== 'NEW'));   // FIX-248
+
   const [scannerMode, setScannerMode] = useDraftState(`${draftScope}scannerMode`, false);
   const [scanText, setScanText] = useDraftState(`${draftScope}scanText`, '');
   const scannerRef = useRef<HTMLInputElement>(null);
@@ -247,6 +253,10 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
       if (missing.length > 0) {
         throw new Error(`เครื่องที่ ${missing.map(({ i }) => i + 1).join(', ')} ยังไม่มีสี/ความจุ — ใส่ให้ครบทุกแถว`);
       }
+      // ประวัติอะไหล่ iPhone มือ 2 (FIX-248)
+      const partsError = partsRowsProblem(rows.flatMap((r, i) =>
+        (hasIdentity(r) && r.condition !== 'NEW' ? [{ no: i + 1, form: r.parts }] : [])), partsRule);
+      if (partsError) throw new Error(partsError);
       // IMEI ต้องครบ 15 หลัก (FIX-211) · iPad ไม่มี IMEI = ข้าม
       if (!imeiLess) {
         const bad = rows.map((r, i) => ({ i, problem: imeiProblem(r.imei) })).filter((x) => x.problem);
@@ -293,6 +303,7 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
           hasBox: !isNew ? r.hasBox : undefined,          // อุปกรณ์เครื่องมือสอง (FIX-108)
           hasCharger: !isNew ? r.hasCharger : undefined,
           check: !isNew ? checkRequest(r.check) : undefined,   // ผลตรวจสภาพมือสอง (FIX-220)
+          parts: !isNew ? partsRequest(r.parts ?? {}, partsRule.supported) : undefined,   // FIX-248
           deviceColor: r.color.trim(),
           deviceStorage: r.storage.trim(),
           deviceNetwork: (r.deviceNetwork || batchNetwork).trim() || undefined,
@@ -546,6 +557,13 @@ function DeviceFastInboundModal({ product, initialVariant, onClose, onDone }: Pr
                            placeholder={isSecond ? 'ราคาขาย (มือ2)' : 'ราคาขาย (=SKU)'}
                            value={r.sellingPrice} onChange={(ev) => patchRow(idx, { sellingPrice: ev.target.value })} />
                   </div>
+                  {/* ประวัติอะไหล่ (FIX-248) — อยู่นอกส่วนพับ เพราะร้านบังคับกรอกได้ */}
+                  {isSecond && (
+                    <div className="pl-6">
+                      <PartsHistoryFields rule={partsRule} value={r.parts ?? {}}
+                                          onChange={(parts) => patchRow(idx, { parts })} />
+                    </div>
+                  )}
                   {/* รายละเอียดเพิ่มเติม (ไม่บังคับ) — ครบเท่ารายเครื่องหน้า "สร้างรุ่นใหม่" (FIX-118) */}
                   <button type="button" onClick={() => patchRow(idx, { extraOpen: !r.extraOpen })}
                           className="ml-6 inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-slate-700">
