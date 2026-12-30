@@ -19,7 +19,7 @@ import { ContractPaymentPanel, ContractPaymentRunner, UnfinishedPayments } from 
 import { useDraftState } from '@/hooks/useDraftState';
 import { CashierPicker } from '@/components/pos/CashierPicker';
 import { changeFromTender, round2, suggestTenders } from '@/lib/pos/tender';
-import { collectionProblem, coverLabel, dueFor } from '@/lib/pos/installmentCollection';
+import { collectionProblem, coverLabel, dueFor, typedPaymentProblem } from '@/lib/pos/installmentCollection';
 import { phoneProblem } from '@/lib/phone';
 import type { Customer, InstallmentAccount, SalesOrderResponse } from '@/types/api';
 import { PhoneInput } from '@/components/PhoneInput';
@@ -133,6 +133,16 @@ export function InstallmentCollectionCard({
     enabled: open && !contractId && linkOn && q.length >= 2,
     staleTime: 10_000,
   });
+  // เบอร์ของลูกค้าที่เลือกหรือพิมพ์ไว้ ต้องไม่มีสัญญาในระบบสัญญา ถึงจะกรอกยอดเองได้
+  const digits = (customer?.phone ?? phone).replace(/\D/g, '');
+  const typedPhone = useDebounced(digits, 300);
+  const byPhone = typedPhone.length >= 9 && typedPhone !== q;
+  const phoneSearch = useQuery({
+    queryKey: ['contract-pay', 'search', typedPhone],
+    queryFn: () => contractPayApi.search(typedPhone),
+    enabled: open && !contractId && linkOn && byPhone,
+    staleTime: 10_000,
+  });
   const contracts = linkOn ? linkedSearch.data?.contracts ?? [] : [];
   const bills = linkOn ? linkedSearch.data?.bills : searchQuery.data;
   const searching = searchQuery.isFetching || linkedSearch.isFetching;
@@ -163,7 +173,17 @@ export function InstallmentCollectionCard({
   }
 
   const change = method === 'CASH' ? changeFromTender(tendered, amount) : null;
+  const asked = [...(q.length >= 2 ? [linkedSearch] : []), ...(byPhone ? [phoneSearch] : [])];
+  const typedProblem = linkOn && !account
+    ? typedPaymentProblem({
+        asked: asked.length > 0,
+        searching: query.trim() !== q || digits !== typedPhone || asked.some((s) => s.isFetching),
+        unavailable: asked.some((s) => s.isError || s.data?.contractsUnavailable === true),
+        payable: asked.flatMap((s) => s.data?.contracts ?? []).filter((c) => c.payable).map((c) => c.number),
+      })
+    : null;
   const problem = (linkUnknown ? 'ตรวจกับระบบสัญญาไม่ได้ กดลองใหม่ก่อนรับเงิน' : null)
+    ?? typedProblem
     ?? collectionProblem({ amount, account, method, tenderedText: tendered })
     ?? (!customer && !account ? phoneProblem(phone) : null);   // FIX-245
   const label = computable && amount > 0 ? coverLabel(account!, amount) : '';

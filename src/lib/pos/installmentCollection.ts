@@ -62,3 +62,26 @@ export function collectionProblem(input: {
   }
   return null;
 }
+
+/**
+ * กรอกยอดเองได้เฉพาะลูกค้าที่ไม่มีสัญญาในระบบสัญญา — ยอดที่กรอกเองไม่เข้าสัญญา
+ * (30 ธ.ค. 2569: ลูกค้าจ่ายค่างวดแล้ว แต่สัญญายังค้าง เพราะออกบิลแบบกรอกเอง)
+ * null = กรอกเองได้
+ */
+export function typedPaymentProblem(input: {
+  /** ค้นด้วยคำค้น หรือเบอร์ของลูกค้าแล้ว */
+  asked: boolean;
+  searching: boolean;
+  /** ค้นไม่สำเร็จ หรือระบบสัญญาไม่ตอบ */
+  unavailable: boolean;
+  /** เลขสัญญาที่ยังรับเงินได้ ที่ค้นเจอ */
+  payable: string[];
+}): string | null {
+  if (input.payable.length > 0) {
+    return `ลูกค้ามีสัญญา ${input.payable[0]} ในระบบสัญญา กดเลือกสัญญาก่อนรับเงิน ยอดที่กรอกเองจะไม่ตัดค่างวด`;
+  }
+  if (!input.asked) return 'ค้นเลขสัญญาหรือเบอร์ลูกค้าก่อน แล้วจึงกรอกยอดเองได้';
+  if (input.searching) return 'กำลังค้นในระบบสัญญา รอสักครู่';
+  if (input.unavailable) return 'ค้นในระบบสัญญาไม่สำเร็จ ลองใหม่ก่อนรับเงิน';
+  return null;
+}
