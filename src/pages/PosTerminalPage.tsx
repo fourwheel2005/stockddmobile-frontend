@@ -34,7 +34,7 @@ import {
 import { currentBill } from '@/lib/pos/currentBill';
 import { defaultPayToday } from '@/lib/pos/installmentLines';
 import { monthsOfPlan, pickInstallmentDefaults, planLabel, plansForCart } from '@/lib/pos/installmentPlanPick';
-import { matchesPlan, planLockProblem, repriced } from '@/lib/pos/planLock';
+import { DEPOSIT_OFF_PLAN, depositOffPlan, matchesPlan, planLockProblem, repriced } from '@/lib/pos/planLock';
 import { LockedPlanFigures } from '@/components/pos/LockedPlanFigures';
 import { useMoneyControl } from '@/hooks/useMoneyControl';
 import { PaymentSplitEditor, validateSplit } from '@/components/pos/PaymentSplitEditor';
@@ -591,7 +591,8 @@ export function PosTerminalPage() {
     setCart((prev) => prev.map((l) => (changed.some((c) => c.key === l.key) ? { ...l, sellPrice: l.posPrice! } : l)));
     toast('บิลผ่อนใช้ราคาตามระบบ ตั้งราคาเครื่องกลับให้แล้ว');
   }, [planLocked, cart, setCart]);
-  const planProblem = planLocked && cart.length > 0
+  const offPlan = planLocked && activeDeposit !== null && depositOffPlan(cart, activeDeposit);
+  const planProblem = offPlan ? DEPOSIT_OFF_PLAN : planLocked && cart.length > 0
     ? planLockProblem(cart, { down: downAmount, months: installmentMonths, monthly: installmentMonthly }) : null;
 
   // ค้นชื่อรุ่นใน catalog (ไม่อ่าน Stock/SKU) — เลือกแล้วหยุดค้น
@@ -1505,7 +1506,7 @@ export function PosTerminalPage() {
           depositCredit={depositCredit} depositNo={activeDeposit?.depositNo}
           exchangeCredit={exchangeCredit} exchangeBillNo={activeExchange?.order.billNo}
           shopPlans={plansForCart(cart)}
-          locked={planLocked} hasDevice={cart.some((l) => l.serialized && !l.payToday)}
+          locked={planLocked} offPlan={offPlan} hasDevice={cart.some((l) => l.serialized && !l.payToday)}
         />
       )}
 
@@ -2176,6 +2177,8 @@ interface InstallmentPanelProps {
   shopPlans: { line: CartLine; plans: PosInstallmentPlan[] } | null;
   /** FIX-251: ร้านล็อกแผน — เลือกได้เฉพาะแผนของเครื่อง ดาวน์/งวด/ค่างวดแก้ไม่ได้ */
   locked: boolean;
+  /** ล็อกอยู่ และยอดในใบมัดจำไม่ตรงแผนของเครื่อง — เลือกแผนอื่นก็ปิดบิลไม่ได้ */
+  offPlan: boolean;
   hasDevice: boolean;
 }
 
@@ -2183,7 +2186,7 @@ function InstallmentPanel({
   grandTotalTarget, addOnToday = 0, discount = 0, months, setMonths, monthly, setMonthly, monthlyTouched, setMonthlyTouched,
   downAmount, setDownAmount, payFirstInstallment, setPayFirstInstallment, firstInstallment,
   payTransfer, setPayTransfer, tradeInValue, depositCredit = 0, depositNo, exchangeCredit = 0, exchangeBillNo, shopPlans,
-  locked, hasDevice,
+  locked, offPlan, hasDevice,
 }: InstallmentPanelProps) {
   // FIX-200: เลือกแผน + เดือนจากตารางที่ร้านตั้ง → เติมดาวน์/ค่างวดของงวดนั้นให้ (พนักงานแก้ทับได้)
   const [planIdx, setPlanIdx] = useState(0);
@@ -2235,7 +2238,12 @@ function InstallmentPanel({
       </div>
       <div className="card-body space-y-4">
         {/* FIX-200: ราคาผ่อนที่ร้านตั้งไว้ของเครื่องนี้ — กดเดือนแล้วดาวน์/ค่างวดเติมให้ตรงกับเว็บหน้าร้าน */}
-        {shopPlans ? (
+        {offPlan ? (
+          <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+            <div className="font-semibold"><TriangleAlert className="inline h-4 w-4 align-[-2px]" /> {DEPOSIT_OFF_PLAN}</div>
+            <div className="mt-1 text-xs">ถ้าไม่ผ่อนด้วยยอดนี้ เปลี่ยนเป็นขายสด หรือกด "ยกเลิกการขายใบนี้"</div>
+          </div>
+        ) : shopPlans ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3">
             <div className="mb-2 text-sm font-semibold text-amber-900">
               ราคาผ่อนที่ร้านตั้ง — {shopPlans.line.productName}
@@ -2276,7 +2284,7 @@ function InstallmentPanel({
           <p className="text-xs text-slate-500">เครื่องในตะกร้ายังไม่มีราคาผ่อนที่ร้านตั้ง — กรอกเดือน/ดาวน์/ค่างวดเอง</p>
         )}
 
-        {locked ? (
+        {offPlan ? null : locked ? (
           <LockedPlanFigures figures={{ down: downAmount, months, monthly }}
                              chosen={matchesPlan(plans, { down: downAmount, months, monthly })} />
         ) : (<>

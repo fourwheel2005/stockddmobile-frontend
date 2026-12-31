@@ -1,3 +1,4 @@
+import { installmentPresetFromDeposit } from './deposit';
 import { pickInstallmentDefaults, type PosInstallmentPlan } from './installmentPlanPick';
 import { toSatang } from './tender';
 
@@ -24,6 +25,23 @@ export function matchesPlan(plans: PosInstallmentPlan[], f: PlanFigures): boolea
 /** บรรทัดที่ราคาถูกแก้ไปจากที่ระบบให้มา — ต้องตั้งกลับก่อนออกบิลผ่อน */
 export const repriced = <T extends LockLine>(cart: T[]): T[] =>
   cart.filter((l) => !l.payToday && l.posPrice !== undefined && !same(l.sellPrice, l.posPrice));
+
+/** ข้อความเดียวกับที่ backend ปฏิเสธตอนปิดบิล */
+export const DEPOSIT_OFF_PLAN = 'ยอดในใบมัดจำไม่ตรงกับแผนของเครื่องใน Stock ให้ ADMIN ออกบิลนี้';
+
+/**
+ * ยอดในใบมัดจำพนักงานเป็นคนพิมพ์ จึงต้องตรงกับราคาและแผนของเครื่องใน Stock ด้วย ไม่งั้นใช้ใบมัดจำอ้อมการล็อกได้
+ * ใบที่ไม่ได้ตกลงผ่อนไว้ = เทียบแค่ราคา แล้วเลือกแผนของเครื่องตามปกติ
+ */
+export function depositOffPlan(
+  cart: (LockLine & { serialItemId?: string; labelPrice: number })[],
+  deposit: { serialItemId: string | null; agreedPrice: number } & Parameters<typeof installmentPresetFromDeposit>[0],
+): boolean {
+  const device = cart.find((l) => !l.payToday && l.serialItemId !== undefined && l.serialItemId === deposit.serialItemId);
+  if (!device) return false;
+  const terms = installmentPresetFromDeposit(deposit);
+  return !same(deposit.agreedPrice, device.labelPrice) || (terms !== null && !matchesPlan(device.installmentPlans ?? [], terms));
+}
 
 /** เหตุผลที่ยังปิดบิลผ่อนไม่ได้เพราะแผนถูกล็อก · null = ผ่าน */
 export function planLockProblem(cart: LockLine[], f: PlanFigures): string | null {

@@ -35,6 +35,24 @@ async function sell(locked: boolean, item: object = phone()) {
   await click(button(view.root, 'ค้นหา'));
   return server;
 }
+/** เปิดหน้าขายจากใบมัดจำแบบผ่อน ของเครื่องราคา 19,900 ที่มีแผน ดาวน์ 3,000 */
+async function sellDeposit(locked: boolean, terms: object = {}) {
+  loginAs('STAFF');
+  const deposit = {
+    id: 'd1', depositNo: 'DEP-1', kind: 'RESERVE', status: 'READY', customerName: 'ลูกค้าทดสอบ', customerPhone: null, serialItemId: 'serial-1',
+    agreedPrice: 19900, balance: 1000, remaining: 18900, dueAtSale: 2000, payments: [],
+    installmentDown: 3000, installmentMonths: 12, installmentMonthly: 1890, ...terms,
+  };
+  const server = fakeApi({
+    'GET /money-control': { billCorrection: false, otherCorrection: false, planLock: locked, planLockExempt: null, planLockedForMe: locked, version: 1 },
+    'GET /cash-register/current': { id: 's1', sessionNo: 'SHIFT-1', movements: [] },
+    'GET /pos/cashiers': [{ id: 'cashier-1', name: 'ผู้รับเงินทดสอบ' }],
+    'GET /device-deposits/d1': deposit, 'GET /pos/deposits/d1/cart-item': phone({ sellPrice: deposit.agreedPrice }), [CHECKOUT]: testOrder(),
+  });
+  view = await mount(<Providers path="/pos?deposit=d1"><PosTerminalPage /></Providers>);
+  return server;
+}
+const OFF_PLAN = 'ยอดในใบมัดจำไม่ตรงกับแผนของเครื่องใน Stock ให้ ADMIN ออกบิลนี้';
 const priceBox = () => view.root.querySelectorAll('td input').find((i) => i.getAttribute('step') === '0.01');
 const installment = () => click(button(view.root, 'ผ่อนชำระ'));
 /** ปุ่มปิดบิลอยู่ท้ายสุดของสรุปยอด ข้อความบนปุ่มคือเหตุผลเมื่อยังปิดไม่ได้ */
@@ -83,5 +101,40 @@ describe('ล็อกแผนผ่อนที่ POS', () => {
     await click(button(view.root, 'เงินสด'));
     expect(view.text()).not.toContain('ให้ ADMIN');   // ขายสดไม่เกี่ยวกับแผน
     expect(hasButton(view.root, '12 เดือน')).toBe(false);
+  });
+
+  it('ล็อก + ใบมัดจำตรงแผน = ขายต่อด้วยแผนนั้นได้เลย', async () => {
+    const server = await sellDeposit(true);
+    expect(view.text()).toContain('เงินดาวน์฿3,000.00จำนวนงวด12 งวดค่างวดต่อเดือน฿1,890.00');
+    expect(view.text()).not.toContain(OFF_PLAN);
+    expect(checkoutButton().disabled).toBe(false);
+    await click(checkoutButton());
+    expect(server.sent(CHECKOUT)[0].body).toMatchObject({
+      depositId: 'd1', downPaymentAmount: 3000, installmentMonths: 12, installmentMonthlyAmount: 1890,
+    });
+  });
+
+  it.each([
+    ['ค่างวด', { installmentMonthly: 1500 }], ['ราคา', { agreedPrice: 15000 }],
+  ])('ล็อก + %sในใบมัดจำไม่ตรง = บอกเหตุผลข้างแผน ปิดบิลไม่ได้ แต่ขายสดหรือเอาใบออกได้', async (_, terms) => {
+    await sellDeposit(true, terms);
+    expect(view.root.querySelector('[role="alert"]')?.textContent).toContain(OFF_PLAN);
+    expect(checkoutButton().disabled).toBe(true);
+    expect(checkoutButton().textContent).toContain(OFF_PLAN);
+    expect(hasButton(view.root, '12 เดือน')).toBe(false);   // เลือกแผนอื่นก็ยังปิดบิลไม่ได้ จึงไม่ให้กด
+    await click(button(view.root, 'เงินสด'));
+    expect(view.text()).not.toContain(OFF_PLAN);
+    expect(checkoutButton().disabled).toBe(false);
+    await installment();
+    expect(view.text()).toContain(OFF_PLAN);
+    await click(button(view.root, 'ยกเลิกการขายใบนี้'));
+    expect(view.text()).not.toContain(OFF_PLAN);
+  });
+
+  it('ไม่ล็อก = ขายใบมัดจำด้วยยอดที่ตกลงได้เหมือนเดิม', async () => {
+    const server = await sellDeposit(false, { installmentMonthly: 1500 });
+    expect(view.text()).not.toContain(OFF_PLAN);
+    await click(checkoutButton());
+    expect(server.sent(CHECKOUT)[0].body).toMatchObject({ downPaymentAmount: 3000, installmentMonths: 12, installmentMonthlyAmount: 1500 });
   });
 });
