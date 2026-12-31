@@ -19,7 +19,7 @@ import { BillCorrectionForm, type Balance } from './BillCorrectionForm';
 import { ContractBlock, DocumentBlock, DrawerBlock, Warnings } from './BeforeAfter';
 import { CodeStep } from './CodeStep';
 import { CorrectionDialog } from './CorrectionDialog';
-import { Notice } from './fields';
+import { Notice, SeenNotice } from './fields';
 
 interface Props {
   order: SalesOrderResponse;
@@ -135,9 +135,9 @@ export function BillCorrectionModal({ order, info, prefill, onClose }: Props) {
       {flow.step === 'FORM' && (
         <>
           {flow.problem && (
-            <Notice role="alert" tone="bad"><div className="font-semibold">ยังไม่ได้แก้บิล</div><div>{flow.problem}</div></Notice>
+            <SeenNotice role="alert" tone="bad"><div className="font-semibold">ยังไม่ได้แก้บิล</div><div>{flow.problem}</div></SeenNotice>
           )}
-          {hint && <Notice role="status" tone="info" icon={Info}>{hint}</Notice>}
+          {hint && <SeenNotice role="status" tone="info" icon={Info}>{hint}</SeenNotice>}
           {info.contractProblem && <Notice role="note" icon={TriangleAlert}>{info.contractProblem}</Notice>}
           {filled && filled.filled.length > 0 && !hint && (
             <Notice role="note" tone="info" icon={Info}>ใส่{filled.filled.join(' ')}ใหม่จากระบบสินเชื่อให้แล้ว ตรวจเงินสดและเงินโอนให้พอดี</Notice>

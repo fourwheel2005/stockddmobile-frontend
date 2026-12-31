@@ -46,6 +46,12 @@ export function CorrectionDialog({ title, step, busy, onClose, footer, children 
     (body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? heading.current)?.focus();
   }, [step]);
 
+  // ปุ่มที่เพิ่งกดถูกปิดระหว่างส่ง เบราว์เซอร์จะทิ้งโฟกัสไปนอกหน้าต่าง → พักไว้ที่หัวข้อ
+  useEffect(() => {
+    const at = document.activeElement;
+    if (busy && (!at || !box.current?.contains(at) || at.matches(':disabled'))) heading.current?.focus();
+  }, [busy]);
+
   const keepInside = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || !box.current) return;
     const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];

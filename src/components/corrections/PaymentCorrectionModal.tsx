@@ -16,7 +16,7 @@ import { BalanceBox, Note } from './BillCorrectionForm';
 import { ChangeRow, DocumentBlock, DrawerBlock, Warnings } from './BeforeAfter';
 import { CodeStep } from './CodeStep';
 import { CorrectionDialog } from './CorrectionDialog';
-import { Group, LockedField, MoneyField, Notice } from './fields';
+import { Group, LockedField, MoneyField, Notice, SeenNotice } from './fields';
 
 function waitingFor(t: PaymentTarget, form: PaymentForm): string | null {
   if (!paymentChanged(t, form)) return 'ยังไม่ได้แก้อะไร';
@@ -82,7 +82,7 @@ export function PaymentCorrectionModal({ target, onClose }: { target: PaymentTar
       {flow.step === 'FORM' && (
         <>
           {flow.problem && (
-            <Notice role="alert" tone="bad"><div className="font-semibold">ยังไม่ได้แก้</div><div>{flow.problem}</div></Notice>
+            <SeenNotice role="alert" tone="bad"><div className="font-semibold">ยังไม่ได้แก้</div><div>{flow.problem}</div></SeenNotice>
           )}
           {moved && <Notice role="status" tone="info" icon={Info}>ตัวเลขของรายการนี้เปลี่ยนไปแล้ว เริ่มใหม่จากตัวเลขล่าสุด</Notice>}
           <Figures target={target} form={form} setForm={setForm} />

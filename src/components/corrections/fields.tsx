@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { TriangleAlert, type LucideIcon } from 'lucide-react';
 
 interface MoneyFieldProps {
@@ -55,6 +55,19 @@ export function Notice({ tone = 'warn', icon: Icon = TriangleAlert, role, childr
       <div className="min-w-0 flex-1 break-words">{children}</div>
     </div>
   );
+}
+
+/**
+ * ข้อความที่ขึ้นหลังกดปุ่มท้ายหน้าต่าง — บนมือถือหัวฟอร์มอยู่นอกจอ จึงเลื่อนไปหาและย้ายโฟกัสมาที่นี่
+ * `data-autofocus` = ถ้าเปลี่ยนขั้นพร้อมกัน CorrectionDialog จะโฟกัสที่นี่แทนหัวข้อ
+ */
+export function SeenNotice(props: ComponentProps<typeof Notice>) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest' });
+    box.current?.focus();
+  }, []);
+  return <div ref={box} tabIndex={-1} data-autofocus className="outline-none"><Notice {...props} /></div>;
 }
 
 export function Group({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {

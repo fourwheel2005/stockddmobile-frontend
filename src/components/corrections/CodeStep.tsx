@@ -1,8 +1,8 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { CorrectionChange } from '@/api/corrections';
 import { ChangeRow } from './BeforeAfter';
-import { Notice } from './fields';
+import { SeenNotice } from './fields';
 
 interface Props {
   formId: string;
@@ -24,6 +24,8 @@ interface Props {
 export function CodeStep({ formId, action, changes, code, onCode, error, unknown, busy, onSubmit, children }: Props) {
   const id = useId();
   const [reveal, setReveal] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (code.trim() && !busy) onSubmit();
@@ -31,10 +33,10 @@ export function CodeStep({ formId, action, changes, code, onCode, error, unknown
   return (
     <form id={formId} onSubmit={submit} className="space-y-4">
       {unknown && (
-        <Notice role="alert" tone="warn">
+        <SeenNotice role="alert" tone="warn">
           <div className="font-semibold">ยังไม่รู้ว่าแก้ไปแล้วหรือยัง</div>
           <div className="text-xs">{unknown} · กดยืนยันอีกครั้งได้เลย ระบบจะไม่แก้ซ้ำ</div>
-        </Notice>
+        </SeenNotice>
       )}
       <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
         <div className="text-sm font-semibold text-slate-900">{action}</div>
@@ -46,7 +48,7 @@ export function CodeStep({ formId, action, changes, code, onCode, error, unknown
           <KeyRound className="mr-1 inline h-4 w-4 text-slate-500" aria-hidden />รหัสความปลอดภัยของร้าน
         </label>
         <div className="relative">
-          <input id={id} data-autofocus type={reveal ? 'text' : 'password'} value={code} onChange={(e) => onCode(e.target.value)}
+          <input ref={input} id={id} data-autofocus type={reveal ? 'text' : 'password'} value={code} onChange={(e) => onCode(e.target.value)}
                  className={`input pr-11 tracking-widest ${error ? 'border-red-400 bg-red-50' : ''}`}
                  autoComplete="off" maxLength={64} placeholder="••••••••"
                  aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`} />

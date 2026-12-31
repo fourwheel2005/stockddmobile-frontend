@@ -1,4 +1,4 @@
-import { active, button, click, field, hasButton, mount, press, settle, type, type MiniElement, type Mounted } from '@/test/miniDom';
+import { active, button, click, field, hasButton, mount, press, settle, type, MiniElement, type Mounted } from '@/test/miniDom';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BillCorrectionInfo } from '@/api/corrections';
@@ -230,6 +230,38 @@ describe('รหัสคำสั่งแก้: ส่งซ้ำได้�
     const [first, second] = server.sent(CONFIRM);
     expect(second.body.requestKey).not.toBe(first.body.requestKey);
     expect(view.text()).toContain('แก้ไขครั้งที่ 1');
+  });
+
+  it('ดูผลแล้วถูกปฏิเสธ = เลื่อนไปที่เหตุผลทุกครั้ง · ระหว่างส่งโฟกัสไม่หลุดจากหน้าต่าง', async () => {
+    let answer: (e: Error) => void = () => undefined;
+    const { dialog, next } = await openDialog({ [PREVIEW]: () => new Promise((_, no) => { answer = no; }) });
+    await type(field(view.root, 'เงินสด'), '1480');
+    await type(field(view.root, 'เงินโอน'), '2000');
+    for (const why of ['กะนี้กำลังปิด', 'กะนี้กำลังปิด']) {
+      await click(next());
+      expect(active()!.disabled).toBe(false);   // ปุ่มที่กดปิดไปแล้ว เบราว์เซอร์จะปล่อยโฟกัสออกนอกหน้าต่าง
+      expect(dialog().contains(active())).toBe(true);
+      const scrolled = vi.spyOn(MiniElement.prototype, 'scrollIntoView');
+      answer(apiError(409, why));
+      await settle();
+      expect(active()!.textContent).toContain(why);
+      expect(scrolled).toHaveBeenCalled();
+      scrolled.mockRestore();
+    }
+  });
+
+  it('ยืนยันแล้วถูกปฏิเสธ ไม่รู้ผล หรือรหัสผิด = โฟกัสไปที่ข้อความหรือช่องที่ต้องทำต่อ', async () => {
+    let error = apiError(403, 'รหัสความปลอดภัยไม่ถูกต้อง');
+    await openDialog({ [PREVIEW]: billPreview(), [CONFIRM]: () => { throw error; } });
+    await toCodeStep();
+    await confirmWith('1234');
+    expect(active()!.getAttribute('type')).toBe('password');
+    error = apiError(null);
+    await confirmWith('1234');
+    expect(active()!.textContent).toContain('ยังไม่รู้ว่าแก้ไปแล้วหรือยัง');
+    error = apiError(409, 'มีเงินเข้าสัญญานี้ระหว่างที่แก้');
+    await confirmWith('1234');
+    expect(active()!.textContent).toContain('มีเงินเข้าสัญญานี้ระหว่างที่แก้');
   });
 
   it('คำตอบ REFUSED ก็นับว่าถูกปฏิเสธ', async () => {
