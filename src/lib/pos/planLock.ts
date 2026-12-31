@@ -29,18 +29,25 @@ export const repriced = <T extends LockLine>(cart: T[]): T[] =>
 /** ข้อความเดียวกับที่ backend ปฏิเสธตอนปิดบิล */
 export const DEPOSIT_OFF_PLAN = 'ยอดในใบมัดจำไม่ตรงกับแผนของเครื่องใน Stock ให้ ADMIN ออกบิลนี้';
 
+/** ราคาและแผนที่ POS เสนอให้เครื่องนี้ถ้าไม่มีใบมัดจำ (รวมโปรที่กำลังใช้) */
+export interface StockOffer { price: number; plans: PosInstallmentPlan[] | null }
+
 /**
- * ยอดในใบมัดจำพนักงานเป็นคนพิมพ์ จึงต้องตรงกับราคาและแผนของเครื่องใน Stock ด้วย ไม่งั้นใช้ใบมัดจำอ้อมการล็อกได้
- * ใบที่ไม่ได้ตกลงผ่อนไว้ = เทียบแค่ราคา แล้วเลือกแผนของเครื่องตามปกติ
+ * แผนที่ใช้ขายเครื่องของใบมัดจำได้ขณะล็อก · null = ยอดในใบไม่ตรงกับ Stock ต้องให้ ADMIN ออกบิล
+ *
+ * ยอดในใบพนักงานเป็นคนพิมพ์ จึงต้องตรงกับราคาและแผนของเครื่องด้วย ไม่งั้นใช้ใบมัดจำอ้อมการล็อกได้
+ * ตกลงผ่อนไว้แล้ว = เหลือแผนนั้นแผนเดียว · ใบซื้อสด = เทียบแค่ราคา แล้วเลือกแผนของเครื่องตามปกติ
  */
-export function depositOffPlan(
-  cart: (LockLine & { serialItemId?: string; labelPrice: number })[],
-  deposit: { serialItemId: string | null; agreedPrice: number } & Parameters<typeof installmentPresetFromDeposit>[0],
-): boolean {
-  const device = cart.find((l) => !l.payToday && l.serialItemId !== undefined && l.serialItemId === deposit.serialItemId);
-  if (!device) return false;
+export function plansOfDeposit(
+  device: { labelPrice: number; installmentPlans?: PosInstallmentPlan[] | null; stockOffer?: StockOffer | null },
+  deposit: { agreedPrice: number } & Parameters<typeof installmentPresetFromDeposit>[0],
+): PosInstallmentPlan[] | null {
+  const { price, plans } = device.stockOffer ?? { price: device.labelPrice, plans: device.installmentPlans };
+  if (!same(deposit.agreedPrice, price)) return null;
   const terms = installmentPresetFromDeposit(deposit);
-  return !same(deposit.agreedPrice, device.labelPrice) || (terms !== null && !matchesPlan(device.installmentPlans ?? [], terms));
+  if (!terms) return plans ?? [];
+  if (!matchesPlan(plans ?? [], terms)) return null;
+  return [{ label: null, down: terms.down, promo: null, terms: [{ months: terms.months, monthly: terms.monthly, down: null }] }];
 }
 
 /** เหตุผลที่ยังปิดบิลผ่อนไม่ได้เพราะแผนถูกล็อก · null = ผ่าน */

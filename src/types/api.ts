@@ -987,6 +987,8 @@ export interface CartScanResponse {
   installmentPlans?: PosInstallmentPlan[] | null;
   /** FIX-217: โปรที่ใช้กับเครื่องนี้ — sellPrice/installmentPlans เป็นราคาโปรแล้ว · labelPrice = ราคาปกติ */
   promotion?: PromoInfo | null;
+  /** FIX-251: เฉพาะเครื่องของใบมัดจำ — ราคา/แผนที่ร้านตั้งตอนนี้รวมโปร (sellPrice = ราคาที่ตกลงในใบ) · ไม่มี = เทียบกับ labelPrice/installmentPlans */
+  stockOffer?: { price: number; plans: PosInstallmentPlan[] | null } | null;
 }
 
 export interface CheckoutLine {

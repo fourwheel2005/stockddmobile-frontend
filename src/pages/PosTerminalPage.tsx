@@ -34,7 +34,7 @@ import {
 import { currentBill } from '@/lib/pos/currentBill';
 import { defaultPayToday } from '@/lib/pos/installmentLines';
 import { monthsOfPlan, pickInstallmentDefaults, planLabel, plansForCart } from '@/lib/pos/installmentPlanPick';
-import { DEPOSIT_OFF_PLAN, depositOffPlan, matchesPlan, planLockProblem, repriced } from '@/lib/pos/planLock';
+import { DEPOSIT_OFF_PLAN, matchesPlan, planLockProblem, plansOfDeposit, repriced, type StockOffer } from '@/lib/pos/planLock';
 import { LockedPlanFigures } from '@/components/pos/LockedPlanFigures';
 import { useMoneyControl } from '@/hooks/useMoneyControl';
 import { PaymentSplitEditor, validateSplit } from '@/components/pos/PaymentSplitEditor';
@@ -101,6 +101,8 @@ interface CartLine {
   payToday: boolean;
   /** แผนผ่อนที่ร้านตั้ง (มือ 1 = SKU · มือ 2 = รายเครื่อง) — FIX-200 */
   installmentPlans?: PosInstallmentPlan[] | null;
+  /** เครื่องของใบมัดจำ: ราคา/แผนที่ร้านตั้งตอนนี้ ไว้เทียบกับยอดในใบเมื่อล็อกแผน (FIX-251) */
+  stockOffer?: StockOffer | null;
   /** โปรที่ระบบใช้กับเครื่องนี้ (FIX-217) — sellPrice/แผนผ่อนเป็นราคาโปรแล้ว · labelPrice = ราคาปกติ */
   promotion?: { name: string; originalPrice: number | null; endAt: string } | null;
 }
@@ -416,6 +418,7 @@ export function PosTerminalPage() {
           // default ตามหมวดสินค้า (FIX-198): เครื่อง (iPhone/iPad/Watch) → ผ่อน · อุปกรณ์เสริม Serial → จ่ายวันนี้
           payToday: defaultPayToday({ serialized: true, accessory: item.accessory, imei: item.imei }),
           installmentPlans: item.installmentPlans ?? null,
+          stockOffer: item.stockOffer ?? null,
           promotion: linePromo(item.promotion),
         }];
       }
@@ -591,9 +594,12 @@ export function PosTerminalPage() {
     setCart((prev) => prev.map((l) => (changed.some((c) => c.key === l.key) ? { ...l, sellPrice: l.posPrice! } : l)));
     toast('บิลผ่อนใช้ราคาตามระบบ ตั้งราคาเครื่องกลับให้แล้ว');
   }, [planLocked, cart, setCart]);
-  const offPlan = planLocked && activeDeposit !== null && depositOffPlan(cart, activeDeposit);
+  const held = planLocked && activeDeposit ? cart.find((l) => !l.payToday && l.serialItemId === activeDeposit.serialItemId) : undefined;
+  const heldPlans = held && activeDeposit ? plansOfDeposit(held, activeDeposit) : undefined;
+  const offPlan = heldPlans === null;
+  const planCart = heldPlans ? cart.map((l) => (l === held ? { ...l, installmentPlans: heldPlans } : l)) : cart;
   const planProblem = offPlan ? DEPOSIT_OFF_PLAN : planLocked && cart.length > 0
-    ? planLockProblem(cart, { down: downAmount, months: installmentMonths, monthly: installmentMonthly }) : null;
+    ? planLockProblem(planCart, { down: downAmount, months: installmentMonths, monthly: installmentMonthly }) : null;
 
   // ค้นชื่อรุ่นใน catalog (ไม่อ่าน Stock/SKU) — เลือกแล้วหยุดค้น
   useEffect(() => {
@@ -1505,7 +1511,7 @@ export function PosTerminalPage() {
           tradeInValue={tradeInActive ? tradeInValueNum : 0}
           depositCredit={depositCredit} depositNo={activeDeposit?.depositNo}
           exchangeCredit={exchangeCredit} exchangeBillNo={activeExchange?.order.billNo}
-          shopPlans={plansForCart(cart)}
+          shopPlans={plansForCart(planCart)}
           locked={planLocked} offPlan={offPlan} hasDevice={cart.some((l) => l.serialized && !l.payToday)}
         />
       )}

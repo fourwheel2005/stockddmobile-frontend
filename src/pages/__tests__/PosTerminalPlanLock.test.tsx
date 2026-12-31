@@ -36,7 +36,7 @@ async function sell(locked: boolean, item: object = phone()) {
   return server;
 }
 /** เปิดหน้าขายจากใบมัดจำแบบผ่อน ของเครื่องราคา 19,900 ที่มีแผน ดาวน์ 3,000 */
-async function sellDeposit(locked: boolean, terms: object = {}) {
+async function sellDeposit(locked: boolean, terms: object = {}, item: object = {}) {
   loginAs('STAFF');
   const deposit = {
     id: 'd1', depositNo: 'DEP-1', kind: 'RESERVE', status: 'READY', customerName: 'ลูกค้าทดสอบ', customerPhone: null, serialItemId: 'serial-1',
@@ -47,7 +47,7 @@ async function sellDeposit(locked: boolean, terms: object = {}) {
     'GET /money-control': { billCorrection: false, otherCorrection: false, planLock: locked, planLockExempt: null, planLockedForMe: locked, version: 1 },
     'GET /cash-register/current': { id: 's1', sessionNo: 'SHIFT-1', movements: [] },
     'GET /pos/cashiers': [{ id: 'cashier-1', name: 'ผู้รับเงินทดสอบ' }],
-    'GET /device-deposits/d1': deposit, 'GET /pos/deposits/d1/cart-item': phone({ sellPrice: deposit.agreedPrice }), [CHECKOUT]: testOrder(),
+    'GET /device-deposits/d1': deposit, 'GET /pos/deposits/d1/cart-item': phone({ sellPrice: deposit.agreedPrice, ...item }), [CHECKOUT]: testOrder(),
   });
   view = await mount(<Providers path="/pos?deposit=d1"><PosTerminalPage /></Providers>);
   return server;
@@ -107,6 +107,8 @@ describe('ล็อกแผนผ่อนที่ POS', () => {
     const server = await sellDeposit(true);
     expect(view.text()).toContain('เงินดาวน์฿3,000.00จำนวนงวด12 งวดค่างวดต่อเดือน฿1,890.00');
     expect(view.text()).not.toContain(OFF_PLAN);
+    expect(hasButton(view.root, '12 เดือน')).toBe(true);
+    expect(hasButton(view.root, '10 เดือน')).toBe(false);   // backend รับเฉพาะแผนที่ตกลงไว้ในใบ
     expect(checkoutButton().disabled).toBe(false);
     await click(checkoutButton());
     expect(server.sent(CHECKOUT)[0].body).toMatchObject({
@@ -129,6 +131,13 @@ describe('ล็อกแผนผ่อนที่ POS', () => {
     expect(view.text()).toContain(OFF_PLAN);
     await click(button(view.root, 'ยกเลิกการขายใบนี้'));
     expect(view.text()).not.toContain(OFF_PLAN);
+  });
+
+  it('ล็อก + จองไว้ในราคาโปร = ขายต่อได้เมื่อโปรยังอยู่', async () => {
+    const promo = [{ ...plans[0], terms: [{ months: 12, monthly: 1590, down: null }] }];
+    await sellDeposit(true, { agreedPrice: 17900, installmentMonthly: 1590 }, { stockOffer: { price: 17900, plans: promo } });
+    expect(view.text()).not.toContain(OFF_PLAN);
+    expect(checkoutButton().disabled).toBe(false);
   });
 
   it('ไม่ล็อก = ขายใบมัดจำด้วยยอดที่ตกลงได้เหมือนเดิม', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PosInstallmentPlan } from '../installmentPlanPick';
-import { depositOffPlan, matchesPlan, planLockProblem, repriced } from '../planLock';
+import { matchesPlan, planLockProblem, plansOfDeposit, repriced } from '../planLock';
 
 const plans: PosInstallmentPlan[] = [
   { label: null, down: 3000, promo: null, terms: [{ months: 10, monthly: 2190, down: null }, { months: 24, monthly: 1090.5, down: 5000 }] },
@@ -27,17 +27,23 @@ describe('ล็อกแผนผ่อนที่ POS', () => {
     }
   });
   it('ใบมัดจำต้องตรงแผนของเครื่องและราคาใน Stock เพราะพนักงานเป็นคนพิมพ์ยอดในใบ', () => {
-    const held = { ...phone, serialItemId: 's1', labelPrice: 19900 };
-    const deposit = { serialItemId: 's1', agreedPrice: 19900, installmentDown: 3000, installmentMonths: 10, installmentMonthly: 2190 };
-    expect(depositOffPlan([held, { ...film, labelPrice: 250 }], deposit)).toBe(false);
+    const held = { ...phone, labelPrice: 19900 };
+    const deposit = { agreedPrice: 19900, installmentDown: 3000, installmentMonths: 10, installmentMonthly: 2190 };
+    const agreed = [{ label: null, down: 3000, promo: null, terms: [{ months: 10, monthly: 2190, down: null }] }];
+    expect(plansOfDeposit(held, deposit)).toEqual(agreed);   // ลูกค้าตกลงแผนนี้แล้ว → เหลือแผนเดียว
     for (const off of [{ installmentDown: 1000 }, { installmentMonths: 12 }, { installmentMonthly: 2189.99 }, { agreedPrice: 18900 }]) {
-      expect(depositOffPlan([held], { ...deposit, ...off })).toBe(true);
+      expect(plansOfDeposit(held, { ...deposit, ...off })).toBeNull();
     }
-    expect(depositOffPlan([{ ...held, installmentPlans: null }], deposit)).toBe(true);
+    expect(plansOfDeposit({ ...held, installmentPlans: null }, deposit)).toBeNull();
     const cashDeposit = { ...deposit, installmentDown: null, installmentMonths: null, installmentMonthly: null };
-    expect(depositOffPlan([held], cashDeposit)).toBe(false);   // ใบซื้อสด → เลือกแผนของเครื่องเองได้
-    expect(depositOffPlan([held], { ...cashDeposit, agreedPrice: 18900 })).toBe(true);
-    expect(depositOffPlan([{ ...held, serialItemId: 's2' }], { ...deposit, agreedPrice: 1 })).toBe(false);   // เครื่องของใบไม่อยู่ในตะกร้า มีข้อความเดิมบอกแล้ว
+    expect(plansOfDeposit(held, cashDeposit)).toEqual(plans);   // ใบซื้อสด → เลือกแผนของเครื่องเองได้
+    expect(plansOfDeposit(held, { ...cashDeposit, agreedPrice: 18900 })).toBeNull();
+  });
+  it('มีโปร: ใบมัดจำเทียบกับราคาและแผนของโปรที่ backend บอก', () => {
+    const held = { ...phone, labelPrice: 19900, stockOffer: { price: 17900, plans: [{ ...plans[1], down: 990 }] } };
+    const promo = { agreedPrice: 17900, installmentDown: 990, installmentMonths: 12, installmentMonthly: 2490 };
+    expect(plansOfDeposit(held, promo)).toHaveLength(1);
+    expect(plansOfDeposit(held, { agreedPrice: 19900, installmentDown: 3000, installmentMonths: 10, installmentMonthly: 2190 })).toBeNull();
   });
   it('หาเครื่องที่ราคาถูกแก้ ไม่ยุ่งกับของที่จ่ายวันนี้', () => {
     const cheap = { ...phone, sellPrice: 1 };
