@@ -45,6 +45,7 @@ const DEPOSIT_TYPE_TH: Partial<Record<CashMovementType, string>> = {
 };
 
 export function movementLabel(type: CashMovementType, referenceType?: string | null): string {
+  if (type === 'ADJUSTMENT' && referenceType === 'CORRECTION') return 'แก้บิล / แก้ยอดเงิน';   // FIX-251
   return (referenceType === 'DEVICE_DEPOSIT' ? DEPOSIT_TYPE_TH[type] : undefined) ?? TYPE_TH[type];
 }
 

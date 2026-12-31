@@ -4,6 +4,8 @@ import { Printer, RefreshCw } from 'lucide-react';
 import { cashRegisterApi } from '@/api/cashRegister';
 import { formatDateTime, formatTHB } from '@/lib/format';
 import { shopToday } from '@/lib/datetime';
+import { ShiftCorrectionsModal } from '@/components/corrections/CorrectedBills';
+import { useMoneyControl } from '@/hooks/useMoneyControl';
 import { usePrinter } from '@/hooks/usePrinter';
 import type { CashSessionResponse } from '@/types/api';
 
@@ -17,6 +19,8 @@ export function CashHistoryPanel({ branchId }: Props) {
   const [to, setTo] = useState(today);
   const [page, setPage] = useState(0);
   const printer = usePrinter();
+  const control = useMoneyControl();
+  const [correctionsOf, setCorrectionsOf] = useState<CashSessionResponse | null>(null);
   const query = useQuery({
     queryKey: ['cash-register-history', branchId, from, to, page],
     queryFn: () => cashRegisterApi.history({ from, to, branchId, page, size: 30 }),
@@ -65,7 +69,16 @@ export function CashHistoryPanel({ branchId }: Props) {
                     <td className="px-4 py-3 text-right font-semibold">{formatTHB(session.netSalesTotal)}</td>
                     <td className="px-4 py-3 text-right">{formatTHB(session.expectedClose)}</td>
                     <td className="px-4 py-3 text-right">{formatTHB(session.actualClose)}</td>
-                    <td className="px-4 py-3 text-center"><VarianceBadge variance={variance} /></td>
+                    <td className="px-4 py-3 text-center"><VarianceBadge variance={variance} />
+                      {/* FIX-251: ปิดสวิตช์และไม่เคยแก้ = ไม่มีปุ่ม */}
+                      {(control.billCorrection || control.otherCorrection || (session.correctionCount ?? 0) > 0) && (
+                        <button type="button" className="mx-auto mt-1 block whitespace-nowrap text-xs font-medium text-brand-700 underline"
+                          onClick={() => setCorrectionsOf(session)}>
+                          บิลที่ถูกแก้{session.correctionCount != null ? ` (${session.correctionCount})` : ''}
+                          <span className="sr-only"> กะ {session.sessionNo}</span>
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-center"><StockCountCell counts={session.stockCounts} /></td>
                     <td className="px-4 py-3 text-center">
                       <button className="btn-secondary px-2 py-1" title="พิมพ์ใบสรุปกะนี้"
@@ -87,6 +100,9 @@ export function CashHistoryPanel({ branchId }: Props) {
           </div>
         )}
       </div>
+      {correctionsOf && (
+        <ShiftCorrectionsModal sessionId={correctionsOf.id} sessionNo={correctionsOf.sessionNo} onClose={() => setCorrectionsOf(null)} />
+      )}
     </div>
   );
 }

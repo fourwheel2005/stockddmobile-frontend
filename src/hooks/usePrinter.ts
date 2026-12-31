@@ -6,6 +6,7 @@ import { getLineQrRaster } from '@/lib/escpos/lineQrRaster';
 import { buildTaxInvoice } from '@/lib/escpos/taxInvoice';
 import { buildCreditNote } from '@/lib/escpos/creditNote';
 import { buildCashPeriodSummary, buildCashSessionSummary } from '@/lib/escpos/cashSummaryReceipt';
+import { correctionsForPrint } from '@/lib/corrections/shift';
 import { taxInvoiceApi } from '@/api/taxInvoice';
 import { creditNoteApi } from '@/api/creditNote';
 import { printApi } from '@/api/print';
@@ -369,9 +370,12 @@ export function usePrinter() {
     }
   }, []);
 
-  const printCashSessionSummary = useCallback((session: CashSessionResponse) =>
-    printCashBytes(buildCashSessionSummary(session), session.sessionNo,
-      'CASH_SESSION_SUMMARY', 'พิมพ์ใบสรุปปิดเก๊ะแล้ว'), [printCashBytes]);
+  const printCashSessionSummary = useCallback(async (session: CashSessionResponse) => {
+    setPrinting(true);   // ระหว่างโหลดบิลที่ถูกแก้ (FIX-251) กดพิมพ์ซ้ำไม่ได้
+    const corrections = await correctionsForPrint(session.id);
+    return printCashBytes(buildCashSessionSummary(session, corrections), session.sessionNo,
+      'CASH_SESSION_SUMMARY', 'พิมพ์ใบสรุปปิดเก๊ะแล้ว');
+  }, [printCashBytes]);
 
   const printCashPeriodSummary = useCallback((summary: CashPeriodSummaryResponse) =>
     printCashBytes(buildCashPeriodSummary(summary), `${summary.fromDate}_${summary.toDate}`,

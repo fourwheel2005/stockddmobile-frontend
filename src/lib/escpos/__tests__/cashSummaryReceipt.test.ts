@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCashPeriodSummary, buildCashSessionSummary } from '../cashSummaryReceipt';
 import { encodeCp874 } from '../cp874';
+import { testCorrection } from '@/test/correctionFixtures';
 
 /** ข้อความไทยบนใบเสร็จถูก encode เป็น cp874 — แปลง expected ให้อยู่รูปเดียวกันก่อนเทียบ */
 const th = (text: string) => String.fromCharCode(...encodeCp874(text));
@@ -123,5 +124,34 @@ describe('FIX-210: refunds come off the method they left through', () => {
     }));
     expect(output).not.toContain(th('คืน -'));
     expect(output).toContain('1,700.00');
+  });
+});
+
+describe('FIX-251: corrected bills on the closing summary', () => {
+  const print = (...args: Parameters<typeof buildCashSessionSummary>) => String.fromCharCode(...buildCashSessionSummary(...args));
+
+  it('prints two groups with who, when, from and to, the drawer and the note', () => {
+    const output = print(session, {
+      own: [testCorrection({ by: 'admin', note: 'กดผิด' })],
+      earlier: [testCorrection({ id: 'old', docNo: 'INV-OLD', sessionNo: 'SHIFT-OLD', toContractNumber: 'B-2', contractNumber: 'B-1' })],
+    });
+    const at = (text: string) => { expect(output).toContain(th(text)); return output.indexOf(th(text)); };
+    expect(at('บิลที่ถูกแก้')).toBeGreaterThan(at('ผลตรวจนับเงินสด'));
+    expect(at('ของกะก่อน แก้ระหว่างกะนี้ (1)')).toBeGreaterThan(at('ของกะนี้ (1)'));
+    expect(at('INV-OLD')).toBeGreaterThan(at('ไม่รวมในเงินที่ต้องนับ'));
+    for (const text of ['บิล INV-TEST-1 ครั้งที่ 1', '01/01/2027 10:00 โดย admin', '3,480.00 -> 1,480.00', 'เงินสดในเก๊ะ -2,000.00 บาท',
+      'หมายเหตุ: กดผิด', 'กะ SHIFT-OLD', 'ย้ายจากสัญญา B-1 ไปสัญญา B-2']) at(text);
+    expect(output).not.toContain('?');   // ไม่มีตัวอักษรที่เครื่องพิมพ์ไม่รู้จัก
+  });
+
+  it('says there are none, or that the list could not be read', () => {
+    expect(print(session, { own: [], earlier: [] })).toContain(th('ไม่มีบิลที่ถูกแก้'));
+    expect(print(session, { own: [testCorrection({ state: 'REFUSED' })], earlier: [] })).toContain(th('ไม่มีบิลที่ถูกแก้'));
+    expect(print(session, 'UNREADABLE')).toContain(th('โหลดรายการไม่ได้'));
+  });
+
+  it('leaves the summary as it was when there is nothing to say', () => {
+    expect(print(session, null)).toBe(print(session));
+    expect(print(session)).not.toContain(th('บิลที่ถูกแก้'));
   });
 });

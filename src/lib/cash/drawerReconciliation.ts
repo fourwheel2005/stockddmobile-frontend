@@ -8,7 +8,7 @@ import type { CashMovementLine, CashMovementType } from '@/types/api';
  */
 export type DrawerLineKey =
   | 'OPENING_FLOAT' | 'SALE_CASH' | 'REPAIR_CASH' | 'INSTALLMENT_CASH' | 'DEPOSIT_CASH'
-  | 'CASH_IN' | 'ADJUSTMENT_PLUS'
+  | 'CORRECTION' | 'CASH_IN' | 'ADJUSTMENT_PLUS'
   | 'REFUND_CASH' | 'DEPOSIT_REFUND_CASH' | 'PAYOUT' | 'SAFE_DROP' | 'ADJUSTMENT_MINUS';
 
 export interface DrawerLine {
@@ -43,6 +43,7 @@ const LABELS: Record<DrawerLineKey, string> = {
   REPAIR_CASH:      'ค่าซ่อม รับเป็นเงินสด',
   INSTALLMENT_CASH: 'ค่างวดผ่อน รับเป็นเงินสด',
   DEPOSIT_CASH:     'มัดจำ/จองเครื่อง รับเป็นเงินสด',
+  CORRECTION:       'แก้บิล / แก้ยอดเงิน (ส่วนต่างเงินสด)',
   CASH_IN:          'เติมเงินสดเข้าเก๊ะ (รวมตา/ยายใส่เงิน)',
   ADJUSTMENT_PLUS:  'ปรับปรุงเพิ่ม',
   REFUND_CASH:      'คืนเงินสดให้ลูกค้า (บิลขาย/ค่าซ่อม)',
@@ -52,7 +53,7 @@ const LABELS: Record<DrawerLineKey, string> = {
   ADJUSTMENT_MINUS: 'ปรับปรุงลด',
 };
 
-const INFLOW_ORDER: DrawerLineKey[] = ['SALE_CASH', 'REPAIR_CASH', 'INSTALLMENT_CASH', 'DEPOSIT_CASH', 'CASH_IN', 'ADJUSTMENT_PLUS'];
+const INFLOW_ORDER: DrawerLineKey[] = ['SALE_CASH', 'REPAIR_CASH', 'INSTALLMENT_CASH', 'DEPOSIT_CASH', 'CORRECTION', 'CASH_IN', 'ADJUSTMENT_PLUS'];
 const OUTFLOW_ORDER: DrawerLineKey[] = ['REFUND_CASH', 'DEPOSIT_REFUND_CASH', 'PAYOUT', 'SAFE_DROP', 'ADJUSTMENT_MINUS'];
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -68,6 +69,8 @@ function saleCashKey(m: CashMovementLine): DrawerLineKey {
 function drawerKey(m: CashMovementLine): DrawerLineKey | null {
   const amount = Number(m.amount || 0);
   if (amount === 0) return null;
+  // FIX-251: คิดรวมกับเงินที่รับ (ลบได้) — เงินไม่ได้ออกจากเก๊ะ แค่เดิมกดยอดสดไว้มากไป
+  if (m.type === 'ADJUSTMENT' && m.referenceType === 'CORRECTION') return 'CORRECTION';
   const byType: Partial<Record<CashMovementType, DrawerLineKey>> = {
     OPENING_FLOAT: 'OPENING_FLOAT',
     SALE_CASH: saleCashKey(m),

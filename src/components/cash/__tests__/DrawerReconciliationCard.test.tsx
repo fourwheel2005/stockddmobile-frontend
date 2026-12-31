@@ -31,6 +31,20 @@ describe('DrawerReconciliationCard', () => {
     expect(html).not.toContain('สรุปยอดรับตามวันที่บัญชี&quot; นับเงินสด');
   });
 
+  it('FIX-251: shows a correction as a minus among the cash received, and matches the corrected bill', () => {
+    const html = renderToStaticMarkup(
+      <DrawerReconciliationCard accountingCashTotal={690}
+        movements={[
+          line({ id: '1', type: 'SALE_CASH', amount: 2690 }),
+          line({ id: '2', type: 'ADJUSTMENT', amount: -2000, referenceType: 'CORRECTION' }),
+        ]} />,
+    );
+    expect(html).toContain('แก้บิล / แก้ยอดเงิน');
+    expect(html).toContain('− ฿2,000.00');
+    expect(html).not.toContain('ปรับปรุง');
+    expect(html).not.toContain('สรุปยอดรับตามวันที่บัญชี&quot; นับเงินสด');
+  });
+
   it('warns when accounting cash differs from cash that physically entered the drawer', () => {
     const html = renderToStaticMarkup(
       <DrawerReconciliationCard accountingCashTotal={15000}

@@ -32,7 +32,7 @@ export function CorrectionEntry({ c, place }: { c: Correction; place: 'DOCUMENT'
       {applied && (
         <p className="text-xs text-slate-600">
           {place === 'SHIFT' || !c.sessionNo ? '' : `กะ ${c.sessionNo}${c.sessionClosed ? ' (ปิดแล้ว)' : ''} · `}{drawerText(c.cashDelta)}
-          {place !== 'SHIFT' && c.sessionClosed && c.varianceBefore != null && c.varianceAfter != null
+          {c.sessionClosed && c.varianceBefore != null && c.varianceAfter != null
             && ` · ขาด/เกิน ${varianceText(c.varianceBefore)} → ${varianceText(c.varianceAfter)}`}
         </p>
       )}

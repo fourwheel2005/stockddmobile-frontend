@@ -1094,6 +1094,8 @@ export interface CashSessionResponse {
   movements: CashMovementLine[] | null;
   /** ผลตรวจนับสต็อกของกะ (เปิดร้าน/ปิดร้าน) — ใบสรุปปิดเก๊ะพิมพ์ท้ายใบ (FIX-201) */
   stockCounts?: StockCountResponse[] | null;
+  /** FIX-251: จำนวนการแก้ที่อยู่ใน "บิลที่ถูกแก้" ของกะ — backend ไม่ส่งก็ได้ */
+  correctionCount?: number;
 }
 
 export interface CashPeriodSummaryResponse {

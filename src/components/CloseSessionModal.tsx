@@ -1,5 +1,5 @@
 import { StockCountSection, type StockCountPayload } from '@/components/cash/StockCountSection';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X, DoorClosed, AlertTriangle, CheckCircle2, Banknote, TriangleAlert } from 'lucide-react';
@@ -10,7 +10,9 @@ import { useModalChrome, backdropCloseHandler } from '@/hooks/useModalChrome';
 import { PaymentBreakdownCard } from '@/components/cash/PaymentBreakdownCard';
 import { DrawerReconciliationCard } from '@/components/cash/DrawerReconciliationCard';
 import type { CashSessionResponse } from '@/types/api';
+import { CorrectedBillsSection } from '@/components/corrections/CorrectedBills';
 import { usePrinter } from '@/hooks/usePrinter';
+import { useShiftCorrections } from '@/hooks/useShiftCorrections';
 import { useDraftLifetime, useDraftState } from '@/hooks/useDraftState';
 
 interface Props {
@@ -25,6 +27,15 @@ export function CloseSessionModal({ session, onClose, onClosed }: Props) {
   useDraftLifetime(draftScope);   // ปิดหน้าต่าง = ทิ้งร่าง · Refresh = กู้คืน
   const qc = useQueryClient();
   const printer = usePrinter();
+  const corrected = useShiftCorrections(session.id);   // FIX-251: บิลที่ถูกแก้
+  const correcting = corrected.list?.sending === true;
+  // มีการแก้เพิ่มหรือรู้ผลระหว่างเปิดหน้านี้ → เงินที่ควรมีเปลี่ยน โหลดยอดใหม่ทันที ไม่รอรอบ 30 วินาที
+  const seen = corrected.list && [...corrected.list.own, ...corrected.list.earlier].map((c) => c.id + c.state).join();
+  const lastSeen = useRef(seen);
+  useEffect(() => {
+    if (lastSeen.current != null && lastSeen.current !== seen) void qc.invalidateQueries({ queryKey: ['cash-session'] });
+    lastSeen.current = seen;
+  }, [seen, qc]);
   const [actual, setActual] = useDraftState<number | null>(`${draftScope}actual`, null);
   const [note, setNote] = useDraftState(`${draftScope}note`, '');
 
@@ -106,6 +117,8 @@ export function CloseSessionModal({ session, onClose, onClosed }: Props) {
           <DrawerReconciliationCard movements={session.movements}
             accountingCashTotal={session.breakdown?.cashTotal ?? null} />
 
+          <CorrectedBillsSection shift={corrected} />
+
           <div className="rounded-md bg-slate-50 p-3 text-sm">
             <div className="text-xs text-slate-500">Session</div>
             <div className="font-mono text-sm font-semibold">{session.sessionNo}</div>
@@ -178,11 +191,12 @@ export function CloseSessionModal({ session, onClose, onClosed }: Props) {
           <button className="btn-secondary" onClick={onClose}>ยกเลิก</button>
           <button
             className="btn-primary bg-rose-600 hover:bg-rose-700"
-            disabled={close.isPending || printer.printing || actual == null || (willAlert && !note.trim()) || !stockCount}
-            title={!stockCount ? 'ต้องตรวจนับสต็อก + ติ๊กรับรอง + เลือกชื่อก่อน' : undefined}
+            disabled={close.isPending || printer.printing || actual == null || (willAlert && !note.trim()) || !stockCount || correcting}
+            title={correcting ? 'มีรายการที่กำลังแก้ รอผลก่อน' : !stockCount ? 'ต้องตรวจนับสต็อก + ติ๊กรับรอง + เลือกชื่อก่อน' : undefined}
             onClick={() => close.mutate()}>
             <DoorClosed className="h-4 w-4" />
             {close.isPending || printer.printing ? 'กำลังปิดและพิมพ์...'
+              : correcting ? 'รอผลแก้บิลก่อนปิดเก๊ะ'
               : !stockCount ? 'ตรวจนับสต็อกให้ครบก่อนปิดเก๊ะ'
               : 'ปิดเก๊ะและพิมพ์สรุป'}
           </button>

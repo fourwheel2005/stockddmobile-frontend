@@ -1,7 +1,10 @@
 import { EscPosBuilder } from './EscPosBuilder';
 import { formatShopDateTimeCompact } from '../datetime';
 import type { CashPeriodSummaryResponse, CashSessionResponse, PaymentBreakdown, StockCountResponse } from '@/types/api';
+import type { Correction, ShiftCorrections } from '@/api/corrections';
 import { netPayments, type PaymentMethodKey } from '../cash/netPayments';
+import { contractsText, DOC_LABEL, drawerText } from '../corrections/labels';
+import { shiftEntries, type CorrectionsForPrint } from '../corrections/shift';
 
 const W = 48;
 
@@ -37,6 +40,8 @@ interface SummaryReceiptData {
   note?: string | null;
   /** ผลตรวจนับสต็อกของกะ — พิมพ์ท้ายใบสรุปปิดเก๊ะ (FIX-201) · undefined = ใบสรุปรายเดือน ไม่พิมพ์ส่วนนี้ */
   stockCounts?: StockCountResponse[] | null;
+  /** บิลที่ถูกแก้ของกะ (FIX-251) · null/ไม่ส่ง = ไม่มีหัวข้อนี้ */
+  corrections?: CorrectionsForPrint;
 }
 
 const money = (value: number | null | undefined): string =>
@@ -52,7 +57,7 @@ const varianceLabel = (variance: number): string => {
   return variance < 0 ? `ขาด ${money(Math.abs(variance))}` : `เกิน ${money(variance)}`;
 };
 
-export function buildCashSessionSummary(session: CashSessionResponse): Uint8Array {
+export function buildCashSessionSummary(session: CashSessionResponse, corrections: CorrectionsForPrint = null): Uint8Array {
   return buildSummaryReceipt({
     title: 'ใบสรุปปิดเก๊ะ',
     reference: session.sessionNo,
@@ -76,6 +81,7 @@ export function buildCashSessionSummary(session: CashSessionResponse): Uint8Arra
     variance: session.variance ?? 0,
     note: session.note,
     stockCounts: session.stockCounts ?? [],
+    corrections,
   });
 }
 
@@ -119,6 +125,7 @@ function buildSummaryReceipt(data: SummaryReceiptData): Uint8Array {
   printSales(b, data);
   printDrawer(b, data);
   printReconciliation(b, data);
+  if (data.corrections) printCorrections(b, data.corrections);
   if (data.stockCounts !== undefined) printStockCheck(b, data.stockCounts ?? []);
   if (data.note) b.align('L').separator('-', W).textln(`หมายเหตุ: ${data.note}`);
   b.align('C').separator('=', W).textln(`พิมพ์ ${formatShopDateTimeCompact(new Date().toISOString())}`);
@@ -172,6 +179,39 @@ function printReconciliation(b: EscPosBuilder, data: SummaryReceiptData): void {
     b.justify('ยอดขาดสะสม', money(data.shortageTotal), W);
     b.justify('ยอดเกินสะสม', money(data.overageTotal), W);
   }
+}
+
+/** บิลที่ถูกแก้: ของกะนี้ / ของกะก่อนที่แก้ระหว่างกะนี้ (FIX-251, C3–C5) — ชุดเดียวกับหน้าปิดเก๊ะ */
+function printCorrections(b: EscPosBuilder, corrections: ShiftCorrections | 'UNREADABLE'): void {
+  b.align('L').separator('=', W).bold(true).textln('บิลที่ถูกแก้').bold(false);
+  if (corrections === 'UNREADABLE') {
+    b.textln('โหลดรายการไม่ได้ ดูที่ประวัติเก๊ะ แล้วพิมพ์ใหม่');
+    return;
+  }
+  const { own, earlier, total } = shiftEntries(corrections);
+  if (total === 0) b.textln('ไม่มีบิลที่ถูกแก้');
+  if (own.length > 0) {
+    b.bold(true).textln(`ของกะนี้ (${own.length})`).bold(false).textln('รวมในเงินที่ควรมีแล้ว');
+    own.forEach((c) => printCorrection(b, c, false));
+  }
+  if (earlier.length > 0) {
+    if (own.length > 0) b.separator('-', W);
+    b.bold(true).textln(`ของกะก่อน แก้ระหว่างกะนี้ (${earlier.length})`).bold(false).textln('ไม่รวมในเงินที่ต้องนับ');
+    earlier.forEach((c) => printCorrection(b, c, true));
+  }
+}
+
+function printCorrection(b: EscPosBuilder, c: Correction, withShift: boolean): void {
+  b.textln(`${DOC_LABEL[c.docType]} ${c.docNo} ครั้งที่ ${c.editNo}`);
+  b.textln(`  ${formatShopDateTimeCompact(c.at)} โดย ${c.by}`);
+  if (c.state === 'SENDING') b.textln('  กำลังแก้ ยอดยังไม่เปลี่ยน');
+  // เครื่องพิมพ์ไม่มีตัวอักษรลูกศร
+  for (const x of c.changes) b.justify(`  ${x.label}`, `${x.from ?? 'ไม่มี'} -> ${x.to ?? 'ไม่มี'}`, W);
+  if (withShift && c.sessionNo) b.textln(`  กะ ${c.sessionNo}`);
+  if (c.state === 'APPLIED') b.textln(`  ${drawerText(c.cashDelta)}`);
+  const contracts = contractsText(c);
+  if (contracts) b.textln(`  ${contracts}`);
+  if (c.note?.trim()) b.textln(`  หมายเหตุ: ${c.note.trim()}`);
 }
 
 /** ท้ายใบ: เครื่องมือ 1 / มือ 2 / อุปกรณ์ ที่นับได้เทียบระบบ ตอนเปิดร้านและปิดร้าน (FIX-201) */

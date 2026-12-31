@@ -53,6 +53,18 @@ describe('reconcileDrawer', () => {
     expect(r.nonDrawer.map((l) => [l.key, l.amount])).toEqual([['TRANSFER', 9900], ['QR', 350], ['REFUND_TRANSFER', 1000]]);
   });
 
+  it('counts a correction with the money received, not as cash leaving the drawer (FIX-251)', () => {
+    const r = reconcileDrawer([
+      mv('OPENING_FLOAT', 1000, { referenceType: 'SESSION' }),
+      mv('SALE_CASH', 2690),
+      mv('ADJUSTMENT', -2000, { referenceType: 'CORRECTION' }),
+      mv('ADJUSTMENT', 50),
+    ]);
+    expect(r.inflows.map((l) => [l.key, l.amount])).toEqual([['SALE_CASH', 2690], ['CORRECTION', -2000], ['ADJUSTMENT_PLUS', 50]]);
+    expect(r.outflows).toEqual([]);
+    expect(r.balance).toBe(1740);
+  });
+
   it('handles an empty or missing movement list', () => {
     expect(reconcileDrawer(null).balance).toBe(0);
     expect(reconcileDrawer([]).inflows).toEqual([]);
