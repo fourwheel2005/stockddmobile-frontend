@@ -6,6 +6,7 @@ import { posApi } from '@/api/pos';
 import { extractErrorMessage } from '@/api/client';
 import { useAuthStore } from '@/stores/authStore';
 import { formatTHB, formatDateTime } from '@/lib/format';
+import { BillCorrectionAction } from '@/components/corrections/BillCorrectionAction';
 import { BillRefundButtons, useBillRefundFlow } from '@/components/sales/BillRefundFlow';
 import { returnBadge } from '@/lib/pos/billRefund';
 import type { PaymentMethod, SalesOrderStatus } from '@/types/api';
@@ -119,6 +120,7 @@ export function OrderDetailPage() {
             <span className={`rounded-full px-3 py-1 text-sm font-semibold ${st.cls}`}>{st.text}</span>
           </div>
           {canRefund && <BillRefundButtons order={o} onStart={refundFlow.start} />}
+          <BillCorrectionAction order={o} />
         </div>
       </div>
 

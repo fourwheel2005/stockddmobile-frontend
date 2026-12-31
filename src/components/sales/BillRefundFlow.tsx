@@ -42,7 +42,7 @@ export function useBillRefundFlow({ onDone }: { onDone?: (order: SalesOrderRespo
   const [pending, setPending] = useState<Pending | null>(null);
 
   const refreshAfterRefund = () => {
-    for (const key of ['sales-orders', 'order-detail', 'order-returns', 'inventory', 'transactions', 'serials',
+    for (const key of ['sales-orders', 'order-detail', 'order-correction', 'order-returns', 'inventory', 'transactions', 'serials',
       'scan-detail', 'device-latest-order', 'device-installment-order', 'inventory-serials',
       'cash-session', 'cash-register-history', 'cash-register-summary']) {
       qc.invalidateQueries({ queryKey: [key] });

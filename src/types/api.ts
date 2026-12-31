@@ -1382,6 +1382,10 @@ export interface SalesOrderResponse {
   taxInvoiceIssuedAt: string | null;
   creditNoteNo: string | null;
   creditNoteIssuedAt: string | null;
+  /** FIX-251: ADMIN แก้ยอดเงินบิลนี้มาแล้วกี่ครั้ง */
+  correctionCount?: number;
+  /** FIX-251: ส่งยอดใหม่ไประบบสินเชื่อแล้ว ยังไม่รู้ผล — ห้ามแก้ซ้ำ ยกเลิก หรือรับคืน */
+  correctionPending?: boolean;
   items: SalesOrderItemResponse[];
 }
 

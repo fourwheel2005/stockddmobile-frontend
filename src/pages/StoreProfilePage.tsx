@@ -5,6 +5,7 @@ import { Building2, FileText, PackageCheck, Save, Wrench } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { extractErrorMessage } from '@/api/client';
 import { storeProfileApi } from '@/api/storeProfile';
+import { MoneyControlCard } from '@/components/corrections/MoneyControlCard';
 import { PhoneInput } from '@/components/PhoneInput';
 import { phoneProblem } from '@/lib/phone';
 import { STORE_PROFILE_QUERY_KEY, useStoreProfile } from '@/hooks/useStoreProfile';
@@ -90,6 +91,7 @@ export function StoreProfilePage() {
     setEdits((current) => ({ ...current, [field]: value }));
   const submit = (event: FormEvent) => { event.preventDefault(); mutation.mutate(draft); };
   return (
+    <>
     <form className="mx-auto max-w-6xl space-y-5 p-5 md:p-8" onSubmit={submit}>
       <header><h1 className="text-2xl font-bold text-slate-900">ข้อมูลร้าน</h1>
         <p className="text-sm text-slate-500">แยกข้อมูลตามเอกสาร เพื่อป้องกันการแก้เบอร์หน้าร้านกระทบใบกำกับภาษี</p></header>
@@ -134,5 +136,7 @@ export function StoreProfilePage() {
         </button>
       </div>
     </form>
+    <MoneyControlCard />
+    </>
   );
 }
