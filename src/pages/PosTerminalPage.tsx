@@ -34,6 +34,9 @@ import {
 import { currentBill } from '@/lib/pos/currentBill';
 import { defaultPayToday } from '@/lib/pos/installmentLines';
 import { monthsOfPlan, pickInstallmentDefaults, planLabel, plansForCart } from '@/lib/pos/installmentPlanPick';
+import { matchesPlan, planLockProblem, repriced } from '@/lib/pos/planLock';
+import { LockedPlanFigures } from '@/components/pos/LockedPlanFigures';
+import { useMoneyControl } from '@/hooks/useMoneyControl';
 import { PaymentSplitEditor, validateSplit } from '@/components/pos/PaymentSplitEditor';
 import { SaleDocumentSelector, type SaleDocumentMode } from '@/components/pos/SaleDocumentSelector';
 import { CashierPicker } from '@/components/pos/CashierPicker';
@@ -89,6 +92,8 @@ interface CartLine {
   detail: string;                  // color/storage display
   labelPrice: number;
   sellPrice: number;
+  /** ราคาที่ระบบให้มา — บิลผ่อนที่ล็อกแผนต้องใช้ราคานี้ (FIX-251) */
+  posPrice?: number;
   quantity: number;
   serialized: boolean;
   /** บิลผ่อน: บรรทัดนี้ "จ่ายสดวันนี้" (อุปกรณ์เสริม) แทนที่จะรวมยอดผ่อน — FIX-090/094
@@ -315,6 +320,7 @@ export function PosTerminalPage() {
   const printer = usePrinter();
   /** STAFF = ขายอย่างเดียว → ซ่อนปุ่มที่แตะข้อมูล/เงินหลังร้าน (FIX-102) */
   const canSeeBackOffice = useAuthStore((s) => s.hasRole('ADMIN', 'MANAGER'));
+  const { planLockedForMe } = useMoneyControl();   // FIX-251
 
   // ─── Cash session check (block checkout if no session) — ของสาขาที่ขาย ──
   const activeBranchId = useBranchStore((s) => s.activeBranchId);
@@ -404,6 +410,7 @@ export function PosTerminalPage() {
           detail: [item.color, item.storage].filter(Boolean).join(' / '),
           labelPrice: item.labelPrice,
           sellPrice: item.sellPrice,
+          posPrice: item.sellPrice,
           quantity: 1,
           serialized: true,
           // default ตามหมวดสินค้า (FIX-198): เครื่อง (iPhone/iPad/Watch) → ผ่อน · อุปกรณ์เสริม Serial → จ่ายวันนี้
@@ -576,6 +583,16 @@ export function PosTerminalPage() {
   const tradeInActive = isTradeInActive(tradeInEnabled, tradeInProduct?.id, tradeInValueStr);
   const tradeInValueNum = tradeInActive ? r2(Number(tradeInValueStr)) : 0;
   const isInstallmentSel = paymentMethod === 'INSTALLMENT';
+  // FIX-251: ล็อกแผน → เลือกได้เฉพาะแผนของเครื่อง ราคาตามระบบ (แก้ราคาไว้ตอนเลือกจ่ายสด = ตั้งกลับให้)
+  const planLocked = planLockedForMe && isInstallmentSel;
+  useEffect(() => {
+    const changed = planLocked ? repriced(cart) : [];
+    if (changed.length === 0) return;
+    setCart((prev) => prev.map((l) => (changed.some((c) => c.key === l.key) ? { ...l, sellPrice: l.posPrice! } : l)));
+    toast('บิลผ่อนใช้ราคาตามระบบ ตั้งราคาเครื่องกลับให้แล้ว');
+  }, [planLocked, cart, setCart]);
+  const planProblem = planLocked && cart.length > 0
+    ? planLockProblem(cart, { down: downAmount, months: installmentMonths, monthly: installmentMonthly }) : null;
 
   // ค้นชื่อรุ่นใน catalog (ไม่อ่าน Stock/SKU) — เลือกแล้วหยุดค้น
   useEffect(() => {
@@ -669,6 +686,7 @@ export function PosTerminalPage() {
       // FIX-217: sellingPrice เป็นราคาโปรแล้ว — ป้ายราคา = ราคาปกติ (เหมือนสแกน IMEI)
       labelPrice: item.promotion?.originalPrice ?? item.sellingPrice,
       sellPrice: item.sellingPrice,
+      posPrice: item.sellingPrice,
       quantity: 1,
       serialized: true,
       // default ตามหมวดสินค้า (FIX-198): เครื่อง (iPhone/iPad/Watch) → ผ่อน · อุปกรณ์เสริม Serial → จ่ายวันนี้
@@ -958,6 +976,7 @@ export function PosTerminalPage() {
     !cashierProfileId ? 'กรุณาเลือกผู้รับเงิน' :
     cart.length === 0 ? 'ยังไม่มีสินค้าในตะกร้า' :
     depositDeviceMissing ? `ใบ ${activeDeposit!.depositNo}: ตะกร้าต้องมีเครื่องที่ลูกค้าจองไว้ (หรือกดยกเลิกการขายใบนี้)` :
+    planProblem ? planProblem :
     depositDueInfo.depositOver ? (exchangeCredit > 0
       ? `เครดิตเปลี่ยนเครื่อง${depositCredit > 0 ? ' + มัดจำ' : ''} ${formatTHB(prepaidCredit)} มากกว่ายอดที่ต้องชำระ (${formatTHB(Math.max(0, depositDueInfo.afterTradeIn))}) — ลดเครดิตเท่ายอดบิลใหม่ แล้วคืนส่วนต่างด้วย "รับคืนสินค้า" ที่บิลเดิม`
       : isInstallmentSel
@@ -1486,6 +1505,7 @@ export function PosTerminalPage() {
           depositCredit={depositCredit} depositNo={activeDeposit?.depositNo}
           exchangeCredit={exchangeCredit} exchangeBillNo={activeExchange?.order.billNo}
           shopPlans={plansForCart(cart)}
+          locked={planLocked} hasDevice={cart.some((l) => l.serialized && !l.payToday)}
         />
       )}
 
@@ -1580,26 +1600,28 @@ export function PosTerminalPage() {
                     )}
                     {/* บิลผ่อน: เลือกต่อบรรทัด ว่า "ผ่อน" หรือ "จ่ายวันนี้" (อุปกรณ์เสริม) — FIX-094 */}
                     {paymentMethod === 'INSTALLMENT' && (
-                      <button type="button"
+                      <button type="button" disabled={planLocked}
                         onClick={() => updateLine(l.key, { payToday: !l.payToday })}
                         className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                           l.payToday
                             ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                             : 'bg-purple-100 text-purple-800 hover:bg-purple-200'}`}
-                        title="กดสลับ: ผ่อน ↔ จ่ายวันนี้">
+                        title={planLocked ? undefined : 'กดสลับ: ผ่อน ↔ จ่ายวันนี้'}>
                         {l.payToday ? 'จ่ายวันนี้' : 'ผ่อน'}
                       </button>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right text-slate-500">{formatTHB(l.labelPrice)}</td>
                   <td className="px-4 py-3 text-right">
-                    <input
+                    {planLocked && !l.payToday ? (
+                      <><span className="font-semibold">{formatTHB(l.sellPrice)}</span><div className="text-[11px] text-slate-500">ราคาตามระบบ</div></>
+                    ) : <input
                       type="number"
                       step="0.01"
                       className="input w-32 text-right"
                       value={l.sellPrice}
                       onChange={(e) => updateLine(l.key, { sellPrice: r2(Number(e.target.value) || 0) })}
-                    />
+                    />}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {l.serialized
@@ -1918,7 +1940,7 @@ export function PosTerminalPage() {
                       <span>ยอดรวมบิล (บันทึกในระบบ)</span>
                       <span>{formatTHB(grandTotal)}</span>
                     </div>
-                    {monthlyShow > 0 && installmentMonths > 0 && (
+                    {monthlyShow > 0 && installmentMonths > 0 && !planProblem && (
                       <div className="flex justify-between text-xs text-slate-500">
                         <span>ผ่อน {installmentMonths} เดือน
                           {firstInstallment > 0 && <> (จ่ายงวดแรกแล้ว · เหลือ {installmentMonths - 1} งวด)</>}</span>
@@ -2152,12 +2174,16 @@ interface InstallmentPanelProps {
   exchangeCredit?: number; exchangeBillNo?: string | null;
   /** แผนผ่อนที่ร้านตั้งของเครื่องในตะกร้า (FIX-200) — null = ไม่มี ให้พิมพ์เอง */
   shopPlans: { line: CartLine; plans: PosInstallmentPlan[] } | null;
+  /** FIX-251: ร้านล็อกแผน — เลือกได้เฉพาะแผนของเครื่อง ดาวน์/งวด/ค่างวดแก้ไม่ได้ */
+  locked: boolean;
+  hasDevice: boolean;
 }
 
 function InstallmentPanel({
   grandTotalTarget, addOnToday = 0, discount = 0, months, setMonths, monthly, setMonthly, monthlyTouched, setMonthlyTouched,
   downAmount, setDownAmount, payFirstInstallment, setPayFirstInstallment, firstInstallment,
   payTransfer, setPayTransfer, tradeInValue, depositCredit = 0, depositNo, exchangeCredit = 0, exchangeBillNo, shopPlans,
+  locked, hasDevice,
 }: InstallmentPanelProps) {
   // FIX-200: เลือกแผน + เดือนจากตารางที่ร้านตั้ง → เติมดาวน์/ค่างวดของงวดนั้นให้ (พนักงานแก้ทับได้)
   const [planIdx, setPlanIdx] = useState(0);
@@ -2196,9 +2222,9 @@ function InstallmentPanel({
   // ค่างวด/เดือน — พนักงานกรอกเองได้ (ยืดหยุ่น รองรับดอกเบี้ยบริษัทผ่อน) แล้วคูณกับจำนวนเดือน
   // ค่าตั้งต้น = เงินต้นคงเหลือ ÷ เดือน (ปัดขึ้น) จนกว่าผู้ใช้จะแก้เอง · state+touched อยู่ที่ parent (reset หลังปิดบิล)
   useEffect(() => {
-    if (!monthlyTouched) setMonthly(months > 0 ? Math.ceil(remaining / months) : 0);
+    if (!monthlyTouched && !locked) setMonthly(months > 0 ? Math.ceil(remaining / months) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, months, monthlyTouched]);
+  }, [remaining, months, monthlyTouched, locked]);
   const totalInstallment = monthly * months;
   const interest = Math.max(0, totalInstallment - remaining);
 
@@ -2213,7 +2239,9 @@ function InstallmentPanel({
           <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3">
             <div className="mb-2 text-sm font-semibold text-amber-900">
               ราคาผ่อนที่ร้านตั้ง — {shopPlans.line.productName}
-              <span className="ml-1 font-normal text-amber-700">(ตรงกับเว็บหน้าร้าน · กดเดือนเพื่อเติมดาวน์และค่างวด แก้ทับได้)</span>
+              <span className="ml-1 font-normal text-amber-700">
+                {locked ? '(กดเดือนเพื่อเลือกแผน)' : '(ตรงกับเว็บหน้าร้าน · กดเดือนเพื่อเติมดาวน์และค่างวด แก้ทับได้)'}
+              </span>
             </div>
             {plans.length > 1 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
@@ -2240,10 +2268,18 @@ function InstallmentPanel({
             </div>
             {activePlan?.promo && <div className="mt-2 text-xs text-amber-800">โปรโมชัน: {activePlan.promo}</div>}
           </div>
-        ) : (
+        ) : locked ? (hasDevice && (
+          <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800">
+            <TriangleAlert className="inline h-4 w-4 align-[-2px]" /> เครื่องนี้ยังไม่มีแผนผ่อน ต้องให้ ADMIN ตั้งแผนหรือทำรายการให้
+          </p>
+        )) : (
           <p className="text-xs text-slate-500">เครื่องในตะกร้ายังไม่มีราคาผ่อนที่ร้านตั้ง — กรอกเดือน/ดาวน์/ค่างวดเอง</p>
         )}
 
+        {locked ? (
+          <LockedPlanFigures figures={{ down: downAmount, months, monthly }}
+                             chosen={matchesPlan(plans, { down: downAmount, months, monthly })} />
+        ) : (<>
         {/* Months */}
         <div>
           <label className="mb-2 block text-sm font-medium">ระยะเวลาผ่อน (เดือน)</label>
@@ -2329,6 +2365,8 @@ function InstallmentPanel({
             </div>
           </div>
         </div>
+
+        </>)}
 
         {/* FIX-226: ปกติรับแค่ดาวน์ · ลูกค้าบางคนจ่ายงวดแรกพร้อมเลย → รวมในบิลนี้ ไม่ต้องออกบิลค่างวดแยก */}
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="ยอดที่รับวันนี้">
