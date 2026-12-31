@@ -37,6 +37,7 @@ describe('สวิตช์แก้ยอดเงินในหน้าข�
     await click(field(view.root, 'แก้บิล'));
     await click(field(view.root, 'ล็อกแผนผ่อนที่ POS'));
     expect(view.text()).toContain('ยังไม่ได้ใส่บัญชีของระบบสินเชื่อ');
+    expect(field(view.root, 'บัญชีที่ระบบสินเชื่อใช้ออกบิล').getAttribute('maxLength')).toBe('50');   // backend รับไม่เกินนี้
     await type(field(view.root, 'บัญชีที่ระบบสินเชื่อใช้ออกบิล'), ' contract-bot ');
     expect(view.text()).not.toContain('ยังไม่ได้ใส่บัญชีของระบบสินเชื่อ');
     await click(button(view.root, 'บันทึกสวิตช์'));

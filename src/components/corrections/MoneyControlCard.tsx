@@ -90,7 +90,7 @@ function MoneyControlForm({ saved }: { saved: MoneyControl }) {
           ))}
           <div className="max-w-md sm:pl-6">
             <label htmlFor={accountId} className="block text-sm font-medium text-slate-700">บัญชีที่ระบบสินเชื่อใช้ออกบิล</label>
-            <input id={accountId} className="input mt-1" value={account} autoComplete="off" spellCheck={false} maxLength={100}
+            <input id={accountId} className="input mt-1" value={account} autoComplete="off" spellCheck={false} maxLength={50}
                    placeholder="ชื่อผู้ใช้ในระบบนี้" aria-describedby={`${accountId}-hint`}
                    onChange={(e) => { const planLockExempt = e.target.value; setEdits((x) => ({ ...x, planLockExempt })); }} />
             <p id={`${accountId}-hint`} className="mt-1 text-xs text-slate-500">
