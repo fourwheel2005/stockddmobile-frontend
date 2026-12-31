@@ -6,7 +6,7 @@ import { cancelRequest, depositDelta, repairPickupSettlement, REPAIR_MONEY_METHO
 import { useAuthStore } from '@/stores/authStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Wrench, Printer, Play, CheckCircle2, HandCoins, Ban, X, Pencil, ReceiptText, Calendar, Cog } from 'lucide-react';
+import { Wrench, Printer, Play, CheckCircle2, HandCoins, Ban, X, Pencil, ReceiptText, Calendar, Cog, FilePen } from 'lucide-react';
 import { RepairPartsPicker, linesFromTicket } from '@/components/repair/RepairPartsPicker';
 import { REPAIR_PARTS_KEY } from '@/components/repair/RepairPartModals';
 import { repairPartsApi } from '@/api/repairParts';
@@ -18,6 +18,8 @@ import { RepairBillPrintView } from '@/components/RepairBillPrintView';
 import { printOrchestrator } from '@/lib/printer/PrintOrchestrator';
 import { buildRepairSlip, type RepairSlipMode } from '@/lib/escpos/repairEscpos';
 import type { PaymentMethod, RepairPartLine, RepairStatus, RepairTicket, UpdateRepairRequest } from '@/types/api';
+import { PaymentCorrectionList, useCanCorrectPayments } from '@/components/corrections/PaymentCorrectionList';
+import { repairItems } from '@/lib/corrections/payment';
 import { ImeiInput } from '@/components/ImeiInput';
 import { PhoneInput } from '@/components/PhoneInput';
 import { imeiProblem } from '@/lib/imei';
@@ -66,6 +68,9 @@ export function RepairListPage() {
   const [editTarget, setEditTarget] = useDraftState<RepairTicket | null>(`${draftScope}editTarget`, null);
   const [partsTarget, setPartsTarget] = useDraftState<RepairTicket | null>(`${draftScope}partsTarget`, null);   // FIX-235
   const [printView, setPrintView] = useState<{ ticket: RepairTicket; mode: RepairSlipMode } | null>(null);
+
+  const canCorrect = useCanCorrectPayments();   // FIX-251
+  const [correcting, setCorrecting] = useState<RepairTicket | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['repair-tickets', statusFilter],
@@ -283,6 +288,10 @@ export function RepairListPage() {
                         <button className="rounded p-1.5 text-emerald-700 hover:bg-emerald-50" title="พิมพ์ใบเสร็จค่าซ่อม"
                                 onClick={() => printRepair(t, 'RECEIPT')}><ReceiptText className="h-4 w-4" /></button>
                       )}
+                      {canCorrect && repairItems(t).length > 0 && (
+                        <button className="rounded p-1.5 text-brand-700 hover:bg-brand-50" title="แก้ยอดเงินที่รับ" aria-label={`แก้ยอดเงินที่รับ ${t.ticketNo}`}
+                                onClick={() => setCorrecting(t)}><FilePen className="h-4 w-4" /></button>
+                      )}
                       {!isTechnician && t.status !== 'PICKED_UP' && t.status !== 'CANCELLED' && (
                         <button className="rounded p-1.5 text-red-600 hover:bg-red-50" title="ยกเลิก"
                                 onClick={() => cancel(t)}><Ban className="h-4 w-4" /></button>
@@ -300,6 +309,11 @@ export function RepairListPage() {
           </table>
         </div>
       </div>
+
+      {correcting && (
+        <PaymentCorrectionList title={`เงินของงานซ่อม ${correcting.ticketNo}`} onClose={() => setCorrecting(null)}
+                               items={repairItems(data?.content.find((t) => t.id === correcting.id) ?? correcting)} />
+      )}
 
       {/* ปิดงานซ่อม — กรอกค่าซ่อมจริง + งานที่ทำ */}
       {doneTarget && (

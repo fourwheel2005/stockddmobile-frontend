@@ -5,6 +5,8 @@ import { cashRegisterApi } from '@/api/cashRegister';
 import { formatDateTime, formatTHB } from '@/lib/format';
 import { shopToday } from '@/lib/datetime';
 import { ShiftCorrectionsModal } from '@/components/corrections/CorrectedBills';
+import { PaymentCorrectionList, useCanCorrectPayments } from '@/components/corrections/PaymentCorrectionList';
+import { movementItem, type PaymentItem } from '@/lib/corrections/payment';
 import { useMoneyControl } from '@/hooks/useMoneyControl';
 import { usePrinter } from '@/hooks/usePrinter';
 import type { CashSessionResponse } from '@/types/api';
@@ -21,6 +23,10 @@ export function CashHistoryPanel({ branchId }: Props) {
   const printer = usePrinter();
   const control = useMoneyControl();
   const [correctionsOf, setCorrectionsOf] = useState<CashSessionResponse | null>(null);
+  // FIX-251: แก้รายการเก๊ะที่พิมพ์เองของกะที่ปิดแล้ว (ADMIN)
+  const canCorrect = useCanCorrectPayments();
+  const [movementsOf, setMovementsOf] = useState<CashSessionResponse | null>(null);
+  const typedEntries = (s: CashSessionResponse): PaymentItem[] => (s.movements ?? []).flatMap((m) => movementItem(s.id, m) ?? []);
   const query = useQuery({
     queryKey: ['cash-register-history', branchId, from, to, page],
     queryFn: () => cashRegisterApi.history({ from, to, branchId, page, size: 30 }),
@@ -78,6 +84,12 @@ export function CashHistoryPanel({ branchId }: Props) {
                           <span className="sr-only"> กะ {session.sessionNo}</span>
                         </button>
                       )}
+                      {canCorrect && typedEntries(session).length > 0 && (
+                        <button type="button" className="mx-auto mt-1 block whitespace-nowrap text-xs font-medium text-brand-700 underline"
+                          onClick={() => setMovementsOf(session)}>
+                          แก้รายการเก๊ะ<span className="sr-only"> กะ {session.sessionNo}</span>
+                        </button>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center"><StockCountCell counts={session.stockCounts} /></td>
                     <td className="px-4 py-3 text-center">
@@ -100,6 +112,10 @@ export function CashHistoryPanel({ branchId }: Props) {
           </div>
         )}
       </div>
+      {movementsOf && (
+        <PaymentCorrectionList title={`รายการเก๊ะที่พิมพ์เอง กะ ${movementsOf.sessionNo}`} onClose={() => setMovementsOf(null)}
+                               items={typedEntries(query.data?.content.find((s) => s.id === movementsOf.id) ?? movementsOf)} />
+      )}
       {correctionsOf && (
         <ShiftCorrectionsModal sessionId={correctionsOf.id} sessionNo={correctionsOf.sessionNo} onClose={() => setCorrectionsOf(null)} />
       )}

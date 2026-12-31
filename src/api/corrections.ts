@@ -226,9 +226,6 @@ export interface BillCorrectionResult {
 
 // ─── เงินอื่น: มัดจำ · งานซ่อม · รายการเก๊ะ ────────────────────────────────────
 
-/** แก้ได้ไหม (ส่งให้ ADMIN) · why = เหตุที่แก้ไม่ได้ */
-export interface Correctable { allowed: boolean; why: string | null }
-
 /** รายการเก๊ะส่งแค่ amount — เครื่องหมายเดียวกับรายการเดิม (ลบ = เงินออก) */
 export interface PaymentEdit {
   amount: number;

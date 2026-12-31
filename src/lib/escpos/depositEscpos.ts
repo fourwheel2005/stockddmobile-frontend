@@ -8,7 +8,7 @@ import { formatInShopZone, parseServerDateTime } from '../datetime';
  */
 
 export const DEPOSIT_PAY_LABEL: Record<string, string> = {
-  CASH: 'เงินสด', TRANSFER: 'โอน', CARD: 'บัตร', QR: 'QR',
+  CASH: 'เงินสด', TRANSFER: 'โอน', CARD: 'บัตร', QR: 'QR', MIXED: 'หลายวิธี',
 };
 
 export function depositSlipTitle(d: DeviceDeposit): string {
@@ -22,7 +22,10 @@ export function depositForfeited(d: DeviceDeposit): number {
 }
 
 export function depositPaymentText(p: DeviceDepositPaymentLine): string {
-  return `${p.kind === 'REFUND' ? 'คืนเงิน' : 'รับเงิน'} (${DEPOSIT_PAY_LABEL[p.method] ?? p.method})`;
+  // FIX-251: แก้ให้แบ่งจ่ายหลายวิธี → บอกยอดของแต่ละวิธี
+  const parts = ([['CASH', p.cash], ['TRANSFER', p.transfer], ['CARD', p.card], ['QR', p.qr]] as const).filter(([, v]) => (v ?? 0) > 0);
+  const how = parts.length > 1 ? parts.map(([m, v]) => `${DEPOSIT_PAY_LABEL[m]} ${baht(v)}`).join(' + ') : DEPOSIT_PAY_LABEL[p.method] ?? p.method;
+  return `${p.kind === 'REFUND' ? 'คืนเงิน' : 'รับเงิน'} (${how})`;
 }
 
 function baht(n: number | null | undefined): string {

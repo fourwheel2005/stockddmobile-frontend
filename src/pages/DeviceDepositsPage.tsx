@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bookmark, PackageCheck, PackagePlus, Pencil, Printer, Search, ShoppingCart, Wallet, XCircle } from 'lucide-react';
@@ -10,6 +10,9 @@ import { agreedPriceCheck } from '@/lib/pos/deposit';
 import {
   DepositArrivalModal, DepositCancelModal, DepositEditModal, DepositPaymentModal, OrderDeviceModal, ReserveDeviceModal,
 } from '@/components/deposits/DepositModals';
+import { CorrectPaymentButton, useCanCorrectPayments } from '@/components/corrections/PaymentCorrectionList';
+import { PaymentCorrectionModal } from '@/components/corrections/PaymentCorrectionModal';
+import { depositItem, type PaymentTarget } from '@/lib/corrections/payment';
 import type { DeviceDeposit, DeviceDepositStatus } from '@/types/api';
 import { useDraftState } from '@/hooks/useDraftState';
 
@@ -41,6 +44,15 @@ export function DeviceDepositsPage() {
   const closed = useQuery({
     queryKey: ['device-deposits', 'CLOSED'], queryFn: () => deviceDepositsApi.list('CLOSED'), enabled: tab === 'CLOSED',
   });
+
+  // FIX-251: แก้เงินมัดจำ (ADMIN) — ใช้ตัวเลขล่าสุดของรายการเสมอ ถ้ายังอยู่ในรายการที่โหลดมา
+  const canCorrect = useCanCorrectPayments();
+  const [correcting, setCorrecting] = useState<PaymentTarget | null>(null);
+  const latestTarget = (old: PaymentTarget) => {
+    const d = [...(open.data ?? []), ...(closed.data ?? [])].find((x) => x.id === old.doc.parentId);
+    const p = d?.payments.find((x) => x.id === old.doc.id);
+    return (d && p && depositItem(d, p)?.target) || old;
+  };
 
   const waiting = (open.data ?? []).filter((d) => d.status === 'WAITING_ARRIVAL');
   const ready = (open.data ?? []).filter((d) => d.status === 'READY');
@@ -140,14 +152,20 @@ export function DeviceDepositsPage() {
               {/* ประวัติเงินของใบ — รับ/คืน ทีละรายการ (FIX-222) */}
               {d.payments.length > 0 && (
                 <div className="rounded-md border border-slate-100 px-3 py-1.5 text-xs text-slate-600">
-                  {d.payments.map((p, i) => (
-                    <div key={i} className="flex justify-between gap-2">
-                      <span>{formatDateTime(p.paidAt)} · {depositPaymentText(p)}</span>
-                      <span className={`tabular-nums ${p.kind === 'REFUND' ? 'text-rose-700' : 'text-emerald-700'}`}>
-                        {p.kind === 'REFUND' ? '−' : '+'}{formatTHB(p.amount)}
-                      </span>
-                    </div>
-                  ))}
+                  {d.payments.map((p, i) => {
+                    const item = canCorrect ? depositItem(d, p) : null;
+                    return (
+                      <div key={i}>
+                        <div className="flex justify-between gap-2">
+                          <span>{formatDateTime(p.paidAt)} · {depositPaymentText(p)}</span>
+                          <span className={`tabular-nums ${p.kind === 'REFUND' ? 'text-rose-700' : 'text-emerald-700'}`}>
+                            {p.kind === 'REFUND' ? '−' : '+'}{formatTHB(p.amount)}
+                          </span>
+                        </div>
+                        {item && <div className="text-right"><CorrectPaymentButton item={item} onOpen={() => setCorrecting(item.target)} /></div>}
+                      </div>
+                    );
+                  })}
                   {depositForfeited(d) > 0 && (
                     <div className="mt-0.5 flex justify-between gap-2 border-t border-slate-100 pt-0.5 font-medium text-amber-700">
                       <span>ร้านเก็บไว้ (ไม่คืน)</span><span className="tabular-nums">{formatTHB(depositForfeited(d))}</span>
@@ -202,6 +220,7 @@ export function DeviceDepositsPage() {
       {modal?.kind === 'pay' && <DepositPaymentModal deposit={modal.deposit} onClose={() => setModal(null)} onDone={printer.print} />}
       {modal?.kind === 'cancel' && <DepositCancelModal deposit={modal.deposit} onClose={() => setModal(null)} onDone={printer.print} />}
       {printer.view}
+      {correcting && <PaymentCorrectionModal target={latestTarget(correcting)} onClose={() => setCorrecting(null)} />}
       {modal?.kind === 'edit' && <DepositEditModal deposit={modal.deposit} onClose={() => setModal(null)} />}
     </div>
   );

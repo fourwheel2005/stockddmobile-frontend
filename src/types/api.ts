@@ -1028,6 +1028,9 @@ export type CashMovementType =
 
 export type SessionStatus = 'OPEN' | 'CLOSED';
 
+/** แก้ยอดเงินของรายการนี้ได้ไหม (FIX-251 · ส่งให้ ADMIN) · why = เหตุที่แก้ไม่ได้ */
+export interface Correctable { allowed: boolean; why: string | null }
+
 export interface CashMovementLine {
   id: string;
   type: CashMovementType;
@@ -1039,6 +1042,10 @@ export interface CashMovementLine {
   note: string | null;
   createdBy: string | null;
   createdAt: string;
+  /** FIX-251: รายการที่พิมพ์เอง — ส่งให้ ADMIN เท่านั้น · ไม่มี = แก้ที่นี่ไม่ได้ (เช่นเงินจากบิล) */
+  correctable?: Correctable | null;
+  /** FIX-251: ยอดหลังแก้ล่าสุด · `amount` คงเป็นยอดที่บันทึกครั้งแรก เพราะส่วนต่างอยู่ในรายการ "แก้ยอดเงิน" แยกต่างหาก */
+  correctedAmount?: number | null;
 }
 
 /** V31 — สรุปยอดรับเงินแยกตาม method สำหรับ "เย็นนี้สรุปสด/โอน" */
@@ -1569,6 +1576,9 @@ export interface InStockItem {
 
 export type RepairStatus = 'RECEIVED' | 'IN_PROGRESS' | 'DONE' | 'PICKED_UP' | 'CANCELLED';
 
+/** เงินที่รับ/คืนของงานซ่อม (FIX-251) */
+export type RepairPaymentLine = DeviceDepositPaymentLine & { id: string };
+
 export interface RepairTicket {
   id: string;
   ticketNo: string;
@@ -1605,6 +1615,8 @@ export interface RepairTicket {
   /** อะไหล่ที่ใช้ในงานนี้ (FIX-235) — unitCost = null สำหรับพนักงานหน้าร้าน */
   parts?: RepairTicketPart[];
   partsTotal?: number;
+  /** FIX-251: backend ส่งให้ ADMIN · ไม่มี = ไม่มีปุ่มแก้ */
+  payments?: RepairPaymentLine[];
 }
 
 export interface CreateRepairRequest {
@@ -1719,12 +1731,20 @@ export type DeviceDepositKind = 'RESERVE' | 'ORDER';
 export type DeviceDepositStatus = 'WAITING_ARRIVAL' | 'READY' | 'COMPLETED' | 'CANCELLED';
 
 export interface DeviceDepositPaymentLine {
+  id?: string;
   kind: 'RECEIVE' | 'REFUND';
   amount: number;
   method: PaymentMethod;
   paidAt: string;
   createdBy: string | null;
   note: string | null;
+  /** FIX-251: ส่งให้ ADMIN เท่านั้น */
+  correctable?: Correctable | null;
+  /** ยอดแยก เมื่อแก้ให้จ่ายหลายวิธี */
+  cash?: number;
+  transfer?: number;
+  card?: number;
+  qr?: number;
 }
 
 export interface DeviceDeposit {

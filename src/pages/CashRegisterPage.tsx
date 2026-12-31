@@ -13,41 +13,12 @@ import { OrphanSessionBanner } from '@/components/cash/OrphanSessionBanner';
 import { CashSummaryPanel } from '@/components/cash/CashSummaryPanel';
 import { CashHistoryPanel } from '@/components/cash/CashHistoryPanel';
 import { DrawerReconciliationCard } from '@/components/cash/DrawerReconciliationCard';
-import type { CashMovementType, PaidFrom } from '@/types/api';
+import { CorrectPaymentButton, useCanCorrectPayments } from '@/components/corrections/PaymentCorrectionList';
+import { PaymentCorrectionModal } from '@/components/corrections/PaymentCorrectionModal';
+import { movementLabel } from '@/lib/cash/movementLabel';
+import { movementItem, type PaymentTarget } from '@/lib/corrections/payment';
+import type { PaidFrom } from '@/types/api';
 import { useDraftState } from '@/hooks/useDraftState';
-
-const TYPE_TH: Record<CashMovementType, string> = {
-  OPENING_FLOAT:           'เปิดเก๊ะ',
-  SALE_CASH:               'ขายเงินสด',
-  SALE_TRANSFER:           'ขายโดยรับโอน',
-  SALE_CARD:               'รูดบัตร',
-  SALE_QR:                 'รับ QR',
-  FINANCE_PAYOUT_RECEIVED: 'ไฟแนนซ์โอนคืน',
-  REFUND_CASH:             'คืนเงินสด',
-  REFUND_TRANSFER:         'คืนผ่านโอน',
-  PAYOUT_SHIPPING:         'ค่าจัดส่ง',
-  PAYOUT_EXPENSE:          'จ่ายค่าใช้จ่าย',
-  TRADEIN_PAYOUT:          'จ่ายส่วนต่างเทิร์น',
-  CASH_IN:                 'เติมเงินสด',
-  SAFE_DROP:               'เก็บเข้าตู้นิรภัย',
-  PETTY_CASH_FROM_OWNER:   'ตา/ยายใส่เงิน',
-  ADJUSTMENT:              'ปรับปรุง',
-};
-
-/** เงินมัดจำ/จองเครื่องใช้ประเภทเดียวกับการขาย (เข้า/ออกเก๊ะเหมือนกัน) — ป้ายต้องบอกว่าเป็นมัดจำ ไม่ใช่ "ขาย" (FIX-223) */
-const DEPOSIT_TYPE_TH: Partial<Record<CashMovementType, string>> = {
-  SALE_CASH:       'รับมัดจำ (เงินสด)',
-  SALE_TRANSFER:   'รับมัดจำ (โอน)',
-  SALE_CARD:       'รับมัดจำ (บัตร)',
-  SALE_QR:         'รับมัดจำ (QR)',
-  REFUND_CASH:     'คืนมัดจำ (เงินสด)',
-  REFUND_TRANSFER: 'คืนมัดจำ (โอน)',
-};
-
-export function movementLabel(type: CashMovementType, referenceType?: string | null): string {
-  if (type === 'ADJUSTMENT' && referenceType === 'CORRECTION') return 'แก้บิล / แก้ยอดเงิน';   // FIX-251
-  return (referenceType === 'DEVICE_DEPOSIT' ? DEPOSIT_TYPE_TH[type] : undefined) ?? TYPE_TH[type];
-}
 
 const PAID_FROM_TH: Record<PaidFrom, string> = {
   REGISTER:      'เก๊ะ',
@@ -79,6 +50,13 @@ export function CashRegisterPage() {
   });
 
   const session = sessionQuery.data;
+  // FIX-251: แก้รายการเก๊ะที่พิมพ์เอง (ADMIN)
+  const canCorrect = useCanCorrectPayments();
+  const [correcting, setCorrecting] = useState<PaymentTarget | null>(null);
+  const latestTarget = (old: PaymentTarget) => {
+    const m = session?.id === old.doc.parentId ? session.movements?.find((x) => x.id === old.doc.id) : undefined;
+    return (m && movementItem(old.doc.parentId, m)?.target) || old;
+  };
   const ledger = ledgerQuery.data;
 
   // คำนวณ live balance = sum(movements)
@@ -212,6 +190,7 @@ export function CashRegisterPage() {
                     // โอน/บัตร/QR: amount=0 (ไม่กระทบเก๊ะ) แต่โชว์ยอดจริงแบบสีเทา + ป้าย "เข้าบัญชี" กันเข้าใจผิดว่าเงินสดเพิ่ม
                     const disp = m.displayAmount ?? m.amount;
                     const affectsDrawer = m.amount !== 0;
+                    const item = canCorrect ? movementItem(session.id, m) : null;
                     const positive = disp >= 0;
                     const amountCls = !affectsDrawer
                       ? 'text-slate-400'                                  // ไม่กระทบเก๊ะ = เทา
@@ -237,6 +216,10 @@ export function CashRegisterPage() {
                               </span>
                             )}
                           </span>
+                          {m.correctedAmount != null && (
+                            <div className="text-[11px] font-normal text-slate-500">แก้เป็น {formatTHB(Math.abs(m.correctedAmount))} แล้ว</div>
+                          )}
+                          {item && <div><CorrectPaymentButton item={item} onOpen={() => setCorrecting(item.target)} /></div>}
                         </td>
                         <td className="px-4 py-2 text-xs text-slate-500">{m.createdBy ?? '-'}</td>
                       </tr>
@@ -295,6 +278,7 @@ export function CashRegisterPage() {
 
       {showOpen && <OpenSessionModal onClose={() => setShowOpen(false)} />}
       {showClose && session && <CloseSessionModal session={session} onClose={() => setShowClose(false)} />}
+      {correcting && <PaymentCorrectionModal target={latestTarget(correcting)} onClose={() => setCorrecting(null)} />}
       {showMovement && session && <CashMovementModal sessionId={session.id} onClose={() => setShowMovement(false)} />}
       </div>
 
