@@ -188,7 +188,8 @@ export function CashRegisterPage() {
                     .map((m) => {
                     // แยก "กระทบเก๊ะ" (amount) ออกจาก "ยอดที่แสดง" (displayAmount)
                     // โอน/บัตร/QR: amount=0 (ไม่กระทบเก๊ะ) แต่โชว์ยอดจริงแบบสีเทา + ป้าย "เข้าบัญชี" กันเข้าใจผิดว่าเงินสดเพิ่ม
-                    const disp = m.displayAmount ?? m.amount;
+                    // FIX-251: แถวที่ถูกแก้โชว์ยอดเดิม เพราะส่วนต่างเป็นอีกแถว บวกกันแล้วต้องได้เงินในเก๊ะ
+                    const disp = m.correctedAmount != null && m.amount !== 0 ? m.amount : m.displayAmount ?? m.amount;
                     const affectsDrawer = m.amount !== 0;
                     const item = canCorrect ? movementItem(session.id, m) : null;
                     const positive = disp >= 0;

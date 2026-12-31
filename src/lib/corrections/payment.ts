@@ -27,6 +27,8 @@ export interface PaymentTarget {
   direction: 'IN' | 'OUT' | null;
   /** "ปรับปรุง" เป็นได้ทั้งเข้าและออก จึงสลับทิศได้ */
   canFlip: boolean;
+  /** ตา/ยายจ่ายแทน — แก้แล้วเงินในเก๊ะไม่เปลี่ยน */
+  paidByOwner: boolean;
 }
 /** รายการหนึ่งในรายชื่อ — why = แก้ไม่ได้เพราะอะไร */
 export interface PaymentItem { target: PaymentTarget; correctable: Correctable }
@@ -46,6 +48,7 @@ export function depositItem(d: DeviceDeposit, p: DeviceDepositPaymentLine): Paym
       doc: { kind: 'DEPOSIT', parentId: d.id, id: p.id }, title: `ใบมัดจำ ${d.depositNo}`,
       what: `${depositPaymentText(p)} · ${formatDateTime(p.paidAt)}`, amount: p.amount, split: splitOf(p),
       amountLocked: d.status === 'COMPLETED' ? 'หักในบิลขายไปแล้ว แก้ได้เฉพาะเงินสด/โอน' : null, direction: null, canFlip: false,
+      paidByOwner: false,
     },
   };
 }
@@ -57,21 +60,23 @@ export function repairItems(t: RepairTicket): PaymentItem[] {
     target: {
       doc: { kind: 'REPAIR', parentId: t.id, id: p.id }, title: `งานซ่อม ${t.ticketNo}`,
       what: `${depositPaymentText(p)} · ${formatDateTime(p.paidAt)}`, amount: p.amount, split: splitOf(p),
-      amountLocked: null, direction: null, canFlip: false,
+      amountLocked: null, direction: null, canFlip: false, paidByOwner: false,
     },
   }));
 }
 
 export function movementItem(sessionId: string, m: CashMovementLine): PaymentItem | null {
   if (!m.correctable) return null;
-  const now = m.correctedAmount ?? m.amount;
+  const paidByOwner = m.amount === 0 && m.ownerAmount != null;
+  const first = paidByOwner ? -m.ownerAmount! : m.amount;
+  const now = m.correctedAmount ?? first;
   return {
     correctable: m.correctable,
     target: {
       doc: { kind: 'MOVEMENT', parentId: sessionId, id: m.id }, title: `รายการเก๊ะ ${movementLabel(m.type, m.referenceType)}`,
       what: [m.note, formatDateTime(m.createdAt)].filter(Boolean).join(' · '), amount: Math.abs(now), split: null,
       // แก้เป็น 0 แล้ว ทิศยังเป็นของรายการเดิม
-      amountLocked: null, direction: (now || m.amount) < 0 ? 'OUT' : 'IN', canFlip: m.type === 'ADJUSTMENT',
+      amountLocked: null, direction: (now || first) < 0 ? 'OUT' : 'IN', canFlip: m.type === 'ADJUSTMENT', paidByOwner,
     },
   };
 }
@@ -89,8 +94,10 @@ const satang = (text: string) => parseMoney(text) ?? 0;
 
 export function paymentErrors(t: PaymentTarget, f: PaymentForm): Partial<Record<Channel | 'amount', string>> {
   const errors: Partial<Record<Channel | 'amount', string>> = {};
-  if (f.amount.trim() === '') errors.amount = 'ใส่ยอด ถ้าไม่มีเงินให้ใส่ 0';
-  else if (Number.isNaN(satang(f.amount))) errors.amount = MONEY_FORMAT_ERROR;
+  if (Number.isNaN(satang(f.amount))) errors.amount = MONEY_FORMAT_ERROR;
+  else if (t.split ? satang(f.amount) === 0 : f.amount.trim() === '') {   // มัดจำ/งานซ่อมเป็น 0 ไม่ได้ — ไม่ได้รับเงินต้องยกเลิกใบ
+    errors.amount = t.split ? 'ใส่ยอดมากกว่า 0' : 'ใส่ยอด ถ้าไม่มีเงินให้ใส่ 0';
+  }
   if (t.split) for (const c of CHANNELS) if (Number.isNaN(satang(f[c.key]))) errors[c.key] = MONEY_FORMAT_ERROR;
   return errors;
 }

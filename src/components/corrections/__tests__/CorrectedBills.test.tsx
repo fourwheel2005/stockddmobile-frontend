@@ -91,27 +91,23 @@ describe('บิลที่ถูกแก้ในหน้าปิดเก�
 });
 
 describe('บิลที่ถูกแก้ในประวัติเก๊ะ', () => {
-  const history = async (on: boolean, rows: CashSessionResponse[]) => {
+  const history = async (switches: unknown) => {
     fakeApi({
-      'GET /money-control': control(on), [LIST]: { own: [testCorrection()], earlier: [] },
-      'GET /cash-register/sessions': { content: rows, page: 0, size: 30, totalElements: rows.length, totalPages: 1, last: true },
+      'GET /money-control': switches, [LIST]: { own: [testCorrection()], earlier: [] },
+      'GET /cash-register/sessions': { content: [session()], page: 0, size: 30, totalElements: 1, totalPages: 1, last: true },
     });
     view = await mount(<Providers><CashHistoryPanel /></Providers>);
-  };
-  it('ปิดสวิตช์และกะไม่มีการแก้ = ไม่มีปุ่ม', async () => {
-    await history(false, [session()]);
     expect(view.text()).toContain('SHIFT-1');
+  };
+  it('ระบบเดิมที่ยังไม่มีการแก้บิล = ไม่มีปุ่ม', async () => {
+    await history(() => { throw apiError(404); });
     expect(view.text()).not.toContain('บิลที่ถูกแก้');
   });
-  it('เปิดดูรายการของกะได้', async () => {
-    await history(false, [session({ correctionCount: 1 })]);
-    await click(button(view.root, 'บิลที่ถูกแก้ (1)'));
+  it.each([true, false])('เปิดดูรายการของกะได้ แม้ปิดสวิตช์ไปแล้ว (เปิดสวิตช์ = %s)', async (on) => {
+    await history(control(on));
+    await click(button(view.root, 'บิลที่ถูกแก้'));
     expect(view.root.querySelector('[role="dialog"]')?.textContent).toContain('บิล INV-TEST-1');
     await click(button(view.root.querySelector('[role="dialog"]')!, 'ปิด'));
     expect(view.root.querySelector('[role="dialog"]')).toBeNull();
-    await view.unmount();
-    vi.restoreAllMocks();
-    await history(true, [session()]);
-    expect(hasButton(view.root, 'บิลที่ถูกแก้')).toBe(true);
   });
 });

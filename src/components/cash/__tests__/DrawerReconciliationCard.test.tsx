@@ -45,6 +45,23 @@ describe('DrawerReconciliationCard', () => {
     expect(html).not.toContain('สรุปยอดรับตามวันที่บัญชี&quot; นับเงินสด');
   });
 
+  it('FIX-251: correcting an entry typed by hand, or the shipping the drawer paid, is not sales cash', () => {
+    const show = (accountingCashTotal: number) => renderToStaticMarkup(
+      <DrawerReconciliationCard accountingCashTotal={accountingCashTotal}
+        movements={[
+          line({ id: '1', type: 'SALE_CASH', amount: 2690 }),
+          line({ id: '2', type: 'PAYOUT_EXPENSE', amount: -500, referenceType: null, correctedAmount: -450 }),
+          line({ id: '3', type: 'ADJUSTMENT', amount: 50, referenceType: 'CORRECTION' }),
+          line({ id: '4', type: 'PAYOUT_SHIPPING', amount: 0, displayAmount: -80, correctedAmount: -80 }),   // ค่าส่งที่เพิ่มตอนแก้บิล
+          line({ id: '5', type: 'ADJUSTMENT', amount: -2080, referenceType: 'CORRECTION' }),                 // บิลเดียวกัน: สด −2,000 ค่าส่ง −80
+          line({ id: '6', type: 'PAYOUT_SHIPPING', amount: 0, paidFrom: 'OWNER_GRANDMA', referenceType: 'OWNER_SHIPPING', ownerAmount: 60, correctedAmount: -40 }),
+        ]} />,
+    );
+    expect(show(690)).not.toContain('สรุปยอดรับตามวันที่บัญชี&quot; นับเงินสด');
+    expect(show(690)).toContain('฿160.00');   // เก๊ะยังรวมทุกแถว 2690 − 500 + 50 − 2080
+    expect(show(700)).toContain('คือ ฿690.00');
+  });
+
   it('warns when accounting cash differs from cash that physically entered the drawer', () => {
     const html = renderToStaticMarkup(
       <DrawerReconciliationCard accountingCashTotal={15000}

@@ -35,6 +35,8 @@ export interface DrawerReconciliation {
   /** = openingFloat + totalIn − totalOut — ต้องเท่ากับผลรวม amount ทุก movement */
   balance: number;
   nonDrawer: NonDrawerLine[];
+  /** ส่วนของบรรทัด CORRECTION ที่ไม่ใช่เงินรับจากลูกค้า: แก้รายการที่พิมพ์เอง หรือค่าส่งที่เก๊ะจ่าย (FIX-251) */
+  otherCorrections: number;
 }
 
 const LABELS: Record<DrawerLineKey, string> = {
@@ -112,9 +114,12 @@ const NON_DRAWER_ORDER: NonDrawerLine['key'][] = ['TRANSFER', 'CARD', 'QR', 'FIN
 export function reconcileDrawer(movements: CashMovementLine[] | null | undefined): DrawerReconciliation {
   const drawer = new Map<DrawerLineKey, DrawerLine>();
   const outside = new Map<NonDrawerLine['key'], NonDrawerLine>();
+  let otherCorrections = 0;
 
   for (const m of movements ?? []) {
     const amount = Number(m.amount || 0);
+    // แถวที่ถูกแก้จดยอดใหม่ไว้กับตัว ส่วนต่างอยู่ในแถว CORRECTION ของกะเดียวกัน · ตา/ยายจ่ายแทน = ไม่มีส่วนต่างในเก๊ะ
+    if (m.correctedAmount != null && m.ownerAmount == null) otherCorrections += Number(m.correctedAmount) - amount;
     const key = drawerKey(m);
     if (key) {
       const line = drawer.get(key) ?? { key, label: LABELS[key], amount: 0, count: 0 };
@@ -147,6 +152,7 @@ export function reconcileDrawer(movements: CashMovementLine[] | null | undefined
     totalIn,
     totalOut,
     balance: r2(openingFloat + totalIn - totalOut),
+    otherCorrections: r2(otherCorrections),
     nonDrawer: NON_DRAWER_ORDER.map((k) => outside.get(k)).filter((l): l is NonDrawerLine => !!l),
   };
 }

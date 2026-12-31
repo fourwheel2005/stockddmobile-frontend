@@ -76,11 +76,11 @@ export function CashHistoryPanel({ branchId }: Props) {
                     <td className="px-4 py-3 text-right">{formatTHB(session.expectedClose)}</td>
                     <td className="px-4 py-3 text-right">{formatTHB(session.actualClose)}</td>
                     <td className="px-4 py-3 text-center"><VarianceBadge variance={variance} />
-                      {/* FIX-251: ปิดสวิตช์และไม่เคยแก้ = ไม่มีปุ่ม */}
-                      {(control.billCorrection || control.otherCorrection || (session.correctionCount ?? 0) > 0) && (
+                      {/* FIX-251: backend ไม่บอกในรายการกะว่ามีการแก้ไหม จึงมีปุ่มทุกกะ · backend รุ่นเก่าไม่มีรายการนี้ = ไม่มีปุ่ม */}
+                      {control.ready && (
                         <button type="button" className="relative mx-auto mt-1 block whitespace-nowrap text-xs font-medium text-brand-700 underline"
                           onClick={() => setCorrectionsOf(session)}>
-                          บิลที่ถูกแก้{session.correctionCount != null ? ` (${session.correctionCount})` : ''}
+                          บิลที่ถูกแก้
                           <span className="sr-only"> กะ {session.sessionNo}</span>
                         </button>
                       )}

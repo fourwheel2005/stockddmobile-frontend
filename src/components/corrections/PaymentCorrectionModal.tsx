@@ -144,7 +144,7 @@ function Figures({ target: t, form, setForm }: { target: PaymentTarget; form: Pa
         )}
         {amount}
         {t.direction && !t.canFlip && (
-          <p className="text-xs text-slate-500">{t.direction === 'IN' ? 'เงินเข้าเก๊ะ' : 'เงินออกจากเก๊ะ'}เหมือนรายการเดิม</p>
+          <p className="text-xs text-slate-500">{t.paidByOwner ? 'ตา/ยายจ่ายแทน เงินในเก๊ะไม่เปลี่ยน' : `${t.direction === 'IN' ? 'เงินเข้าเก๊ะ' : 'เงินออกจากเก๊ะ'}เหมือนรายการเดิม`}</p>
         )}
       </Group>
       {t.split && (

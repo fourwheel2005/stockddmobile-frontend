@@ -36,6 +36,18 @@ describe('รายการที่แก้ได้', () => {
     expect(movementItem('s1', move({ type: 'ADJUSTMENT', amount: 20 }))!.target).toMatchObject({ direction: 'IN', canFlip: true });
     expect(movementItem('s1', move({ correctable: undefined }))).toBeNull();
   });
+  it('ค่าส่งที่ตา/ยายจ่ายแทน: ยอดอยู่ใน ownerAmount และเป็นเงินออกเสมอ แม้เคยแก้เป็น 0', () => {
+    const shipping = (over: object = {}) => movementItem('s1', move({
+      type: 'PAYOUT_SHIPPING', amount: 0, displayAmount: 0, paidFrom: 'OWNER_GRANDPA', referenceType: 'OWNER_SHIPPING', ownerAmount: 80, ...over,
+    }))!.target;
+    expect(shipping()).toMatchObject({ amount: 80, direction: 'OUT', canFlip: false, paidByOwner: true });
+    expect(toPaymentEdit(shipping(), { ...paymentForm(shipping()), amount: '65.50' })).toEqual({ amount: -65.5 });
+    expect(shipping({ correctedAmount: -65.5 })).toMatchObject({ amount: 65.5, direction: 'OUT' });
+    const zero = shipping({ correctedAmount: 0 });
+    expect(zero).toMatchObject({ amount: 0, direction: 'OUT' });
+    expect(toPaymentEdit(zero, { ...paymentForm(zero), amount: '70' })).toEqual({ amount: -70 });
+    expect(movementItem('s1', move())!.target.paidByOwner).toBe(false);
+  });
 });
 
 describe('ฟอร์มแก้ยอด', () => {
@@ -51,6 +63,12 @@ describe('ฟอร์มแก้ยอด', () => {
     expect(paymentErrors(target, { ...paymentForm(target), amount: '' })).toHaveProperty('amount');
     expect(paymentErrors(target, { ...paymentForm(target), transfer: '1.234' })).toHaveProperty('transfer');
     expect(paymentErrors(target, paymentForm(target))).toEqual({});
+  });
+  it('ใส่ 0 ได้เฉพาะรายการเก๊ะ มัดจำและงานซ่อมต้องมากกว่า 0', () => {
+    const entry = movementItem('s1', move())!.target;
+    expect(paymentErrors(entry, { ...paymentForm(entry), amount: '0' })).toEqual({});
+    expect(paymentErrors(entry, { ...paymentForm(entry), amount: '' }).amount).toContain('ใส่ 0');
+    for (const amount of ['', '0', '0.00']) expect(paymentErrors(target, { ...paymentForm(target), amount, cash: '' }).amount).toBe('ใส่ยอดมากกว่า 0');
   });
   it('รายการเก๊ะส่งแค่ยอดพร้อมเครื่องหมาย', () => {
     const out = movementItem('s1', move())!.target;

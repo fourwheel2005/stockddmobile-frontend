@@ -1046,6 +1046,8 @@ export interface CashMovementLine {
   correctable?: Correctable | null;
   /** FIX-251: ยอดหลังแก้ล่าสุด · `amount` คงเป็นยอดที่บันทึกครั้งแรก เพราะส่วนต่างอยู่ในรายการ "แก้ยอดเงิน" แยกต่างหาก */
   correctedAmount?: number | null;
+  /** เงินที่ตา/ยายจ่ายแทนเก๊ะ (บวก) — แถวนี้ `amount` = 0 และ `correctedAmount` เป็นยอดลบของเงินที่จ่าย */
+  ownerAmount?: number | null;
 }
 
 /** V31 — สรุปยอดรับเงินแยกตาม method สำหรับ "เย็นนี้สรุปสด/โอน" */
@@ -1101,8 +1103,6 @@ export interface CashSessionResponse {
   movements: CashMovementLine[] | null;
   /** ผลตรวจนับสต็อกของกะ (เปิดร้าน/ปิดร้าน) — ใบสรุปปิดเก๊ะพิมพ์ท้ายใบ (FIX-201) */
   stockCounts?: StockCountResponse[] | null;
-  /** FIX-251: จำนวนการแก้ที่อยู่ใน "บิลที่ถูกแก้" ของกะ — backend ไม่ส่งก็ได้ */
-  correctionCount?: number;
 }
 
 export interface CashPeriodSummaryResponse {

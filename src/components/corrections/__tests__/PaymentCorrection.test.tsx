@@ -150,6 +150,33 @@ describe('แก้เงินงานซ่อมและรายการ�
     expect(server.sent(`${MOVE}/preview`)[0].body).toEqual({ amount: -450 });
   });
 
+  it('รายการที่แก้แล้ว: ตัวเลขหลักเป็นยอดเดิม บวกกับแถวส่วนต่างแล้วตรงเก๊ะ', async () => {
+    await show(<CashRegisterPage />, {
+      'GET /cash-register/current': session([
+        expense({ displayAmount: -450, correctedAmount: -450 }),
+        expense({ id: 'm2', type: 'ADJUSTMENT', amount: 50, displayAmount: 50, referenceType: 'CORRECTION', correctable: null }),
+      ]),
+    });
+    const row = view.root.querySelectorAll('tr').find((r) => r.textContent.includes('จ่ายค่าใช้จ่าย'))!;
+    expect(row.textContent).toContain('฿500.00แก้เป็น ฿450.00 แล้ว');
+  });
+
+  it('ค่าส่งที่ตาจ่ายแทน: เริ่มจากยอดที่ตาจ่าย ส่งเป็นยอดติดลบ และไม่บอกว่าเงินออกจากเก๊ะ', async () => {
+    const server = await show(<CashRegisterPage />, {
+      'GET /cash-register/current': session([expense({
+        type: 'PAYOUT_SHIPPING', amount: 0, displayAmount: 0, paidFrom: 'OWNER_GRANDPA', referenceType: 'OWNER_SHIPPING', ownerAmount: 80,
+      })]),
+      [`${MOVE}/preview`]: paymentPreview(),
+    });
+    await click(button(view.root, 'แก้ยอด'));
+    expect((field(view.root, 'ยอดเงิน (บาท)') as unknown as { value: string }).value).toBe('80');
+    expect(view.text()).toContain('ตา/ยายจ่ายแทน เงินในเก๊ะไม่เปลี่ยน');
+    expect(view.text()).not.toContain('เงินออกจากเก๊ะ');
+    await type(field(view.root, 'ยอดเงิน (บาท)'), '65');
+    await click(button(view.root, 'ดูผลก่อนยืนยัน'));
+    expect(server.sent(`${MOVE}/preview`)[0].body).toEqual({ amount: -65 });
+  });
+
   it('กะที่ปิดแล้ว: แก้ได้จากประวัติเก๊ะ · ปิดสวิตช์ = ไม่มีปุ่ม', async () => {
     const routes = { 'GET /cash-register/sessions': page([session([expense()])]) };
     await show(<CashHistoryPanel />, routes);

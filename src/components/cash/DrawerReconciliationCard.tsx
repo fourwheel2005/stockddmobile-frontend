@@ -17,10 +17,11 @@ interface Props {
 export function DrawerReconciliationCard({ movements, accountingCashTotal, className = '' }: Props) {
   const r = reconcileDrawer(movements);
   // ยอด "ตามวันที่บัญชี" รวมขาย + ค่างวด + ค่าซ่อม (FIX-207) + มัดจำ (FIX-214) → เทียบกับเงินสดที่เข้าเก๊ะจากทุกทาง
-  const salesCash = r.inflows
+  // FIX-251: แก้บิล/มัดจำ/งานซ่อมนับด้วย แต่แก้รายการที่พิมพ์เองไม่เกี่ยวกับยอดขาย
+  const salesCash = Math.round((r.inflows
     .filter((l) => l.key === 'SALE_CASH' || l.key === 'INSTALLMENT_CASH' || l.key === 'REPAIR_CASH' || l.key === 'DEPOSIT_CASH'
       || l.key === 'CORRECTION')
-    .reduce((sum, l) => sum + l.amount, 0);
+    .reduce((sum, l) => sum + l.amount, 0) - r.otherCorrections) * 100) / 100;
   const accountingDiff = accountingCashTotal == null ? 0 : Math.round((salesCash - accountingCashTotal) * 100) / 100;
 
   return (
