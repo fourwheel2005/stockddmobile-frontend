@@ -20,7 +20,7 @@ export function CorrectPaymentButton({ item, onOpen }: { item: PaymentItem; onOp
   }
   return (
     <button type="button" onClick={onOpen}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
+            className="relative inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
       <FilePen className="h-3.5 w-3.5" aria-hidden /> แก้ยอด<span className="sr-only"> {item.target.title} {item.target.what}</span>
     </button>
   );
