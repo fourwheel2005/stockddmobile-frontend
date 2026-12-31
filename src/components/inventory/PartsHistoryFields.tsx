@@ -1,9 +1,9 @@
 import { CheckCheck, Wrench } from 'lucide-react';
 import {
-  PART_LABEL, PART_STATUS, partStatus, allNoRecord, statusesFor, type PartInput, type PartTone, type PartsForm,
+  PART_LABEL, partStatus, allNoRecord, statusesFor, type PartInput, type PartTone, type PartsForm,
 } from '@/lib/partsHistory';
 import type { PartsRule } from '@/hooks/usePartsRule';
-import type { PartStatus, PhonePart } from '@/types/api';
+import type { PartStatus, PartsHistory, PhonePart } from '@/types/api';
 
 const TONE: Record<PartTone, string> = {
   ok: 'border-emerald-500 bg-emerald-50 text-emerald-800',
@@ -16,10 +16,13 @@ const EMPTY: PartInput = { status: '', note: '' };
  * ช่องกรอกประวัติอะไหล่ iPhone มือ 2 (FIX-248) — ใช้ทุกทางที่เครื่องเข้าสต็อก และตอนแก้ไขเครื่อง
  * แสดงเฉพาะชิ้นที่รุ่นนั้นมีในหน้า "เกี่ยวกับ" ของเครื่อง · รุ่นที่ไม่มี = ไม่แสดงอะไรเลย
  */
-export function PartsHistoryFields({ rule, value, onChange }: {
+export function PartsHistoryFields({ rule, value, onChange, saved, requiredText = 'ต้องกรอกครบก่อนเข้าสต็อก' }: {
   rule: PartsRule;
   value: PartsForm;
   onChange: (next: PartsForm) => void;
+  /** ที่บันทึกไว้กับเครื่องนี้ — สถานะเดิมที่ร้านเลิกใช้แล้วยังเลือกกลับได้ */
+  saved?: PartsHistory | null;
+  requiredText?: string;
 }) {
   if (rule.failed) {
     return (
@@ -42,14 +45,14 @@ export function PartsHistoryFields({ rule, value, onChange }: {
           <span className="flex items-center gap-1 font-semibold text-slate-700">
             <Wrench className="h-4 w-4 text-emerald-600" aria-hidden /> ประวัติอะไหล่และการซ่อม
             <span className={`text-xs font-medium ${rule.required ? 'text-red-600' : 'text-slate-500'}`}>
-              {rule.required ? '* ต้องกรอกครบก่อนเข้าสต็อก' : '(ไม่บังคับ)'}
+              {rule.required ? `* ${requiredText}` : '(ไม่บังคับ)'}
             </span>
           </span>
           <p className="text-xs text-slate-500">ดูในเครื่อง: การตั้งค่า &gt; ทั่วไป &gt; เกี่ยวกับ</p>
         </div>
         <button type="button" onClick={() => onChange(allNoRecord(rule.supported, value))}
                 className="inline-flex min-h-[2.5rem] items-center gap-1 rounded-md border border-emerald-500 bg-white px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-          <CheckCheck className="h-4 w-4" aria-hidden /> ไม่พบประวัติเปลี่ยนทุกชิ้น
+          <CheckCheck className="h-4 w-4" aria-hidden /> ไม่มีประวัติซ่อมทุกชิ้น
         </button>
       </div>
 
@@ -57,21 +60,19 @@ export function PartsHistoryFields({ rule, value, onChange }: {
         const input = value[part] ?? EMPTY;
         const needsReason = input.status === 'CANNOT_CHECK' && !input.note.trim();
         return (
-          // ช่องหมายเหตุขึ้นบรรทัดใหม่เองเมื่อหน้าต่างแคบ
+          // ชื่อชิ้นอยู่บนช่องเสมอ · ช่องหมายเหตุขึ้นบรรทัดใหม่เองเมื่อหน้าต่างแคบ
           <div key={part} className="flex flex-wrap items-center gap-1.5">
-            <span className="w-full text-xs font-semibold text-slate-600 sm:w-[8.5rem]">{PART_LABEL[part]}</span>
+            <span className="w-full text-xs font-semibold text-slate-600">{PART_LABEL[part]}</span>
             <select aria-label={`สถานะ${PART_LABEL[part]}`} value={input.status}
                     onChange={(e) => set(part, { status: e.target.value as PartStatus | '' })}
-                    className={`input min-h-[2.5rem] py-1 text-sm sm:w-44 ${input.status ? TONE[partStatus(input.status).tone] : ''}`}>
+                    className={`input min-h-[2.5rem] py-1 text-sm sm:w-52 ${input.status ? TONE[partStatus(input.status).tone] : ''}`}>
               <option value="">— เลือก —</option>
-              {input.status && !Object.hasOwn(PART_STATUS, input.status) && (
-                <option value={input.status}>{input.status}</option>
-              )}
-              {statusesFor(part).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              {statusesFor(saved?.items.find((i) => i.part === part)?.status, input.status)
+                .map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
             <input aria-label={`หมายเหตุ${PART_LABEL[part]}`} aria-invalid={needsReason || undefined} maxLength={120}
                    placeholder={input.status === 'CANNOT_CHECK' ? 'เหตุผลที่ตรวจไม่ได้ (ต้องกรอก)' : 'หมายเหตุ (ไม่บังคับ)'}
-                   className={`input min-h-[2.5rem] py-1 text-sm sm:w-auto sm:min-w-[14rem] sm:flex-1 ${needsReason ? 'border-red-500' : ''}`}
+                   className={`input min-h-[2.5rem] py-1 text-sm sm:w-auto sm:min-w-[9rem] sm:flex-1 ${needsReason ? 'border-red-500' : ''}`}
                    value={input.note} onChange={(e) => set(part, { note: e.target.value })} />
           </div>
         );

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PartsHistoryFields } from '../PartsHistoryFields';
 import type { PartsForm } from '@/lib/partsHistory';
 import type { PartsRule } from '@/hooks/usePartsRule';
+import type { PartsHistory } from '@/types/api';
 
 const rule = (extra: Partial<PartsRule> = {}): PartsRule => ({
   supported: ['BATTERY', 'DISPLAY'], required: false, loading: false, failed: false, retry: vi.fn(), ...extra,
@@ -14,9 +15,26 @@ describe('PartsHistoryFields (FIX-248)', () => {
   it('asks only for the parts of the model', () => {
     const h = html(rule());
     expect(h.match(/<select/g)).toHaveLength(2);
-    expect(h).toContain('aria-label="สถานะแบตเตอรี่"');
+    expect(h).toContain('aria-label="สถานะแบตเตอรี่ (Battery)"');
     expect(h).not.toContain('แผงวงจรหลัก');
-    expect(h).toContain('ไม่พบประวัติเปลี่ยนทุกชิ้น');
+    expect(h).toContain('ไม่มีประวัติซ่อมทุกชิ้น');
+  });
+
+  it('offers only the words of the shop (FIX-250)', () => {
+    const options = [...html(rule({ supported: ['LOGIC_BOARD'] })).matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1]);
+    expect(options).toEqual(['— เลือก —', 'ใช้แล้ว', 'ของแท้', 'ไม่ทราบประวัติชิ้นส่วน', 'ไม่มีประวัติซ่อม']);
+  });
+
+  it('keeps an older status of this phone on offer, even after another one was picked', () => {
+    const saved = {
+      supported: ['BATTERY', 'DISPLAY'], checkedAt: null, checkedBy: null,
+      items: [{ part: 'BATTERY', status: 'UNFINISHED', note: null }, { part: 'DISPLAY', status: 'USED', note: null }],
+    } as PartsHistory;
+    const opened = html(rule(), { BATTERY: { status: 'UNFINISHED', note: '' } });
+    expect(opened).toMatch(/<option value="UNFINISHED" selected="">ซ่อมยังไม่เสร็จ/);
+    const changed = renderToStaticMarkup(<PartsHistoryFields rule={rule()} saved={saved} onChange={vi.fn()}
+                                                             value={{ BATTERY: { status: 'USED', note: '' } }} />);
+    expect(changed.match(/value="UNFINISHED"/g)).toHaveLength(1);
   });
 
   it('is not shown for a phone without parts history', () => {

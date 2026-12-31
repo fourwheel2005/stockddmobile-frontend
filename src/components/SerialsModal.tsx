@@ -822,7 +822,7 @@ export function EditSerialModal({ item, variantCondition, onClose, onSaved, onCo
               )}
             </div>
           )}
-          {isSecondHand && <PartsHistoryFields rule={partsRule} value={parts} onChange={setParts} />}
+          {isSecondHand && <PartsHistoryFields rule={partsRule} value={parts} onChange={setParts} saved={item.parts} />}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
               รูปเครื่องนี้ <span className="font-normal text-slate-400">(เพิ่ม/ลบ/ตั้งปกได้)</span>

@@ -14,7 +14,7 @@ import {
   LayoutDashboard, Boxes, Package, ArrowUpFromLine,
   History, BellRing, LogOut, SlidersHorizontal, ScanLine, Users, Layers, Receipt,
   BarChart3, ShieldCheck, Tag, Wrench, Menu, X, Wallet, Landmark, Building2, ArrowLeftRight, UserCog,
-  CreditCard, PackageOpen, PackageCheck, Bookmark, BadgePercent, StickyNote, Smartphone, Cog } from 'lucide-react';
+  CreditCard, PackageOpen, PackageCheck, Bookmark, BadgePercent, StickyNote, Smartphone, Cog, ClipboardCheck } from 'lucide-react';
 
 /**
  * สิทธิ์เมนู (FIX-102) — STAFF = "ขายหน้าร้านอย่างเดียว"
@@ -38,6 +38,7 @@ export const navItems = [
   { to: '/deposits',     label: 'มัดจำ/จองเครื่อง', icon: Bookmark,          roles: ALL_ROLES },   // FIX-214
   { to: '/inventory',    label: 'คลังสต็อก',     icon: Boxes,             roles: BACK_OFFICE },
   { to: '/pending-intake', label: 'รอลงสต็อก',   icon: PackageOpen,       roles: BACK_OFFICE },
+  { to: '/parts-check',  label: 'ประวัติซ่อม / อะไหล่', icon: ClipboardCheck, roles: BACK_OFFICE },   // FIX-250
   { to: '/products',     label: 'สินค้า + คลัง', icon: Package,           roles: BACK_OFFICE },
   { to: '/outbound',     label: 'จ่ายสินค้า',     icon: ArrowUpFromLine,   roles: BACK_OFFICE },
   { to: '/warranty',     label: 'เช็คประกัน',     icon: ShieldCheck,       roles: BACK_OFFICE },

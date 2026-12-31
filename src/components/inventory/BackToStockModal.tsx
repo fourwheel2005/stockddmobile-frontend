@@ -50,7 +50,7 @@ export function BackToStockModal({ item, onClose, onDone }: {
               ค่าด้านล่างเป็นของรอบก่อน ตรวจในเครื่องอีกครั้งแล้วแก้ให้ตรงก่อนบันทึก
             </p>
           )}
-          <PartsHistoryFields value={parts} onChange={setParts}
+          <PartsHistoryFields value={parts} onChange={setParts} saved={item.parts}
                               rule={{ supported, required, loading: false, failed: false, retry: () => undefined }} />
           {problem && <p role="status" className="text-sm text-red-600">{problem}</p>}
         </div>

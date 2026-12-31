@@ -15,6 +15,9 @@ import type {
   UpdateSerialRequest,
   DeviceServiceLogRequest,
   DeviceServiceLogResponse,
+  PartsCheckFilter,
+  PartsCheckItem,
+  PartsCheckList,
   PartsHistoryRequest,
   PhonePart,
 } from '@/types/api';
@@ -93,6 +96,14 @@ export const inventoryApi = {
   /** ชิ้นที่ต้องตรวจประวัติอะไหล่ของรุ่นนี้ (มือ 2) — ว่าง = ไม่ต้องตรวจ (FIX-248) */
   partsSupport: (name: string, brand = 'Apple') =>
     api.get<PhonePart[]>('/inventory/parts-support', { params: { name, brand } }).then((r) => r.data),
+
+  /** เครื่องพร้อมขายที่ต้องตรวจอะไหล่ + จำนวนของทุกแท็บ (FIX-250) */
+  partsChecks: (params: { check: PartsCheckFilter; branchId?: string; q?: string; page?: number; size?: number }) =>
+    api.get<PartsCheckList>('/inventory/serials/parts-check', { params }).then((r) => r.data),
+
+  /** บันทึกเฉพาะประวัติอะไหล่ — ช่องอื่นของเครื่องไม่ถูกแตะ */
+  updateParts: (serialItemId: string, version: number, parts: PartsHistoryRequest) =>
+    api.patch<PartsCheckItem>(`/inventory/serials/${serialItemId}/parts`, { version, parts }).then((r) => r.data),
 
   /** แก้ไขข้อมูลเครื่อง (IMEI/Serial/สี/แบต/สภาพ) — แก้ที่พิมพ์ผิด */
   updateSerial: (serialItemId: string, req: UpdateSerialRequest) =>

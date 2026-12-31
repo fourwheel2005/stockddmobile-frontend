@@ -27,11 +27,11 @@ const panel = (data: object) => {
 describe('DeviceScanDetailPanel (FIX-248)', () => {
   it('shows the parts history of the scanned phone at the till', () => {
     const h = panel(phone);
-    for (const t of ['iPhone 13', 'หน้าจอ', 'ไม่ทราบที่มา', 'ร้านนอก']) expect(h).toContain(t);
+    for (const t of ['iPhone 13', 'หน้าจอ', 'ไม่ทราบประวัติชิ้นส่วน', 'ร้านนอก']) expect(h).toContain(t);
   });
   it('still opens with a server that does not know the parts yet', () => {
     const h = panel({ ...phone, parts: undefined });
     expect(h).toContain('iPhone 13');
-    for (const t of ['หน้าจอ', 'ไม่ทราบที่มา', 'ยังไม่ได้ตรวจอะไหล่']) expect(h).not.toContain(t);
+    for (const t of ['หน้าจอ', 'ไม่ทราบประวัติชิ้นส่วน', 'ยังไม่ได้ตรวจอะไหล่']) expect(h).not.toContain(t);
   });
 });

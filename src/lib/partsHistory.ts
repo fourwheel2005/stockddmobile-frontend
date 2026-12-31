@@ -8,20 +8,20 @@ import type {
  */
 
 export const PART_LABEL: Record<PhonePart, string> = {
-  BATTERY: 'แบตเตอรี่',
-  DISPLAY: 'หน้าจอ',
-  REAR_CAMERA: 'กล้องหลัง',
-  FRONT_CAMERA: 'กล้องหน้า TrueDepth',
-  LOGIC_BOARD: 'แผงวงจรหลัก',
+  BATTERY: 'แบตเตอรี่ (Battery)',
+  DISPLAY: 'หน้าจอ (Display)',
+  REAR_CAMERA: 'กล้องหลัง (Rear Camera)',
+  FRONT_CAMERA: 'กล้อง TrueDepth / Face ID',
+  LOGIC_BOARD: 'แผงวงจรหลัก (Logic Board)',
 };
 
 export type PartTone = 'ok' | 'info' | 'warn';
 
 export const PART_STATUS: Record<PartStatus, { label: string; tone: PartTone }> = {
-  NO_RECORD: { label: 'ไม่พบประวัติเปลี่ยน', tone: 'ok' },
-  GENUINE: { label: 'อะไหล่แท้ Apple', tone: 'info' },
-  USED: { label: 'อะไหล่แท้ใช้แล้ว', tone: 'info' },
-  UNKNOWN: { label: 'ไม่ทราบที่มา', tone: 'warn' },
+  USED: { label: 'ใช้แล้ว', tone: 'info' },
+  GENUINE: { label: 'ของแท้', tone: 'info' },
+  UNKNOWN: { label: 'ไม่ทราบประวัติชิ้นส่วน', tone: 'warn' },
+  NO_RECORD: { label: 'ไม่มีประวัติซ่อม', tone: 'ok' },
   UNFINISHED: { label: 'ซ่อมยังไม่เสร็จ', tone: 'warn' },
   UNVERIFIED: { label: 'ยังไม่ยืนยัน', tone: 'warn' },
   CANNOT_CHECK: { label: 'ตรวจไม่ได้', tone: 'warn' },
@@ -38,10 +38,16 @@ export function hasEveryPart(parts: PartsHistory): boolean {
     && parts.items.every((item) => names.delete(item.part) && !!item.status);
 }
 
-export function statusesFor(part: PhonePart): { value: PartStatus; label: string }[] {
-  return (Object.keys(PART_STATUS) as PartStatus[])
-    .filter((value) => value !== 'UNVERIFIED' || part === 'LOGIC_BOARD')
-    .map((value) => ({ value, label: PART_STATUS[value].label }));
+/** คำที่ร้านให้เลือก (FIX-250) */
+const CHOICES: PartStatus[] = ['USED', 'GENUINE', 'UNKNOWN', 'NO_RECORD'];
+
+/**
+ * ตัวเลือกของชิ้นหนึ่ง · held = ค่าที่เครื่องนี้มีอยู่ (ที่บันทึกไว้ / ที่เลือกอยู่บนจอ)
+ * ค่าเดิมที่เลิกให้เลือกแล้วยังต้องเห็นและเลือกกลับได้ ไม่งั้นเปิดแล้วบันทึกค่าจะหาย
+ */
+export function statusesFor(...held: (PartStatus | '' | undefined)[]): { value: PartStatus; label: string }[] {
+  return [...new Set([...CHOICES, ...held.filter((s): s is PartStatus => !!s)])]
+    .map((value) => ({ value, label: partStatus(value).label }));
 }
 
 export interface PartInput { status: PartStatus | ''; note: string }
@@ -55,7 +61,7 @@ export function partsFormFrom(saved: PartsHistory | null | undefined): PartsForm
   return Object.fromEntries((saved?.items ?? []).map((i) => [i.part, { status: i.status, note: i.note ?? '' }]));
 }
 
-/** ปุ่ม "ไม่พบประวัติเปลี่ยนทุกชิ้น" — เติมเฉพาะชิ้นที่ยังไม่ได้เลือก */
+/** ปุ่ม "ไม่มีประวัติซ่อมทุกชิ้น" — เติมเฉพาะชิ้นที่ยังไม่ได้เลือก */
 export function allNoRecord(supported: PhonePart[], form: PartsForm = {}): PartsForm {
   return Object.fromEntries(supported.map((p) => [p,
     form[p]?.status ? form[p] : { status: 'NO_RECORD', note: form[p]?.note ?? '' }]));
@@ -117,7 +123,7 @@ export function partsSummary(parts: PartsHistory | null | undefined): { text: st
   if (!parts || parts.supported.length === 0) return null;
   if (!hasEveryPart(parts)) return { text: 'ยังไม่ได้ตรวจอะไหล่', tone: 'warn' };
   const changed = parts.items.filter((i) => i.status !== 'NO_RECORD');
-  if (changed.length === 0) return { text: 'ไม่พบประวัติเปลี่ยนอะไหล่', tone: 'ok' };
+  if (changed.length === 0) return { text: 'ไม่มีประวัติซ่อมทุกชิ้น', tone: 'ok' };
   return {
     text: changed.map((i) => `${PART_LABEL[i.part] ?? i.part}: ${partStatus(i.status).label}`).join(' · '),
     tone: changed.some((i) => partStatus(i.status).tone === 'warn') ? 'warn' : 'info',

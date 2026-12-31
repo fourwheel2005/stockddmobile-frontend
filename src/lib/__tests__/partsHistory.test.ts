@@ -12,10 +12,12 @@ const saved: PartsHistory = {
 };
 
 describe('parts history (FIX-248)', () => {
-  it('offers "not verified" for the logic board only', () => {
-    expect(statusesFor('LOGIC_BOARD').map((s) => s.value)).toContain('UNVERIFIED');
-    expect(statusesFor('BATTERY').map((s) => s.value)).toEqual(
-      ['NO_RECORD', 'GENUINE', 'USED', 'UNKNOWN', 'UNFINISHED', 'CANNOT_CHECK']);
+  it('offers four statuses, plus an older one the phone already has (FIX-250)', () => {
+    const four = ['USED', 'GENUINE', 'UNKNOWN', 'NO_RECORD'];
+    expect(statusesFor().map((s) => s.value)).toEqual(four);
+    expect(statusesFor('USED', '', undefined).map((s) => s.value)).toEqual(four);
+    expect(statusesFor('UNVERIFIED', 'UNVERIFIED').map((s) => s.value)).toEqual([...four, 'UNVERIFIED']);
+    expect(statusesFor('CANNOT_CHECK', 'USED').at(-1)).toEqual({ value: 'CANNOT_CHECK', label: 'ตรวจไม่ได้' });
   });
 
   it('sends nothing when nobody checked, and the shop does not insist', () => {
@@ -24,7 +26,7 @@ describe('parts history (FIX-248)', () => {
   });
 
   it('names the parts still missing when the shop insists', () => {
-    expect(partsProblem({}, IPHONE_11, true)).toContain('แบตเตอรี่, หน้าจอ');
+    expect(partsProblem({}, IPHONE_11, true)).toContain('แบตเตอรี่ (Battery), หน้าจอ (Display)');
   });
 
   it('refuses a half-filled set even when the shop does not insist', () => {
@@ -34,7 +36,7 @@ describe('parts history (FIX-248)', () => {
   });
 
   it('a note without a status is half-filled too', () => {
-    expect(partsProblem({ BATTERY: { status: '', note: 'x' } }, IPHONE_11, false)).toContain('แบตเตอรี่, หน้าจอ');
+    expect(partsProblem({ BATTERY: { status: '', note: 'x' } }, IPHONE_11, false)).toContain('แบตเตอรี่ (Battery), หน้าจอ (Display)');
   });
 
   it('needs a reason for "cannot check"', () => {
@@ -66,7 +68,7 @@ describe('parts history (FIX-248)', () => {
     const rule = { supported: IPHONE_11, required: true, loading: false };
     const done = allNoRecord(IPHONE_11);
     expect(partsRowsProblem([{ no: 1, form: done }, { no: 3, form: {} }, { no: 4, form: undefined }], rule))
-      .toBe('เครื่องที่ 3: ยังไม่ได้ตรวจประวัติอะไหล่: แบตเตอรี่, หน้าจอ');
+      .toBe('เครื่องที่ 3: ยังไม่ได้ตรวจประวัติอะไหล่: แบตเตอรี่ (Battery), หน้าจอ (Display)');
     expect(partsRowsProblem([{ no: 1, form: done }], rule)).toBeNull();
     // ร่างที่ค้างจากรุ่นก่อนไม่มีช่องนี้
     expect(partsRowsProblem([{ no: 1, form: undefined }], { ...rule, required: false })).toBeNull();
@@ -104,9 +106,9 @@ describe('parts history (FIX-248)', () => {
 
   it('summary: unchecked, all clean, or the parts that were changed', () => {
     expect(partsSummary({ ...saved, items: [], checkedAt: null })).toEqual({ text: 'ยังไม่ได้ตรวจอะไหล่', tone: 'warn' });
-    expect(partsSummary(saved)).toEqual({ text: 'แบตเตอรี่: อะไหล่แท้ Apple', tone: 'info' });
+    expect(partsSummary(saved)).toEqual({ text: 'แบตเตอรี่ (Battery): ของแท้', tone: 'info' });
     expect(partsSummary({ ...saved, items: saved.items.map((i) => ({ ...i, status: 'NO_RECORD' })) }))
-      .toEqual({ text: 'ไม่พบประวัติเปลี่ยนอะไหล่', tone: 'ok' });
+      .toEqual({ text: 'ไม่มีประวัติซ่อมทุกชิ้น', tone: 'ok' });
     expect(partsSummary({ ...saved, supported: [], items: [] })).toBeNull();
     expect(partsSummary(undefined)).toBeNull();
   });

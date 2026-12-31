@@ -19,6 +19,7 @@ import { LotsPage } from '@/pages/LotsPage';
 import { InstallmentPresetsPage } from '@/pages/InstallmentPresetsPage';
 import { FirstHandInstallmentPage } from '@/pages/FirstHandInstallmentPage';
 import { PromotionsPage } from '@/pages/PromotionsPage';
+import { PartsCheckPage } from '@/pages/PartsCheckPage';
 import { PendingIntakePage } from '@/pages/PendingIntakePage';
 import { SalesHistoryPage } from '@/pages/SalesHistoryPage';
 import { OrderDetailPage } from '@/pages/OrderDetailPage';
@@ -115,6 +116,8 @@ export default function App() {
           <Route path="/promotions" element={<PromotionsPage />} />
           {/* เครื่องเทิร์นรอลงสต็อก — แก้ข้อมูล/เพิ่มรูป แล้วรับเข้าสต็อก (FIX-142) */}
           <Route path="/pending-intake" element={<PendingIntakePage />} />
+          {/* ตรวจ/บันทึกประวัติอะไหล่ของเครื่องมือ 2 ที่พร้อมขาย — สิทธิ์เดียวกับแก้ไขเครื่อง (FIX-250) */}
+          <Route path="/parts-check" element={<PartsCheckPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/store-profile" element={<StoreProfilePage />} />
           {/* V31 — ไฟแนนซ์ค้างจ่าย */}

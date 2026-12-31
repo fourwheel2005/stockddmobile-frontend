@@ -223,6 +223,31 @@ export interface PartsHistoryRequest {
   items: PartItem[];
 }
 
+/** เครื่องหนึ่งแถวในหน้า "ประวัติซ่อม / อะไหล่" (FIX-250) */
+export interface PartsCheckItem {
+  id: string;
+  /** ส่งกลับตอนบันทึก — เซิร์ฟเวอร์ไม่รับถ้าเครื่องถูกแก้จากอีกจอไปแล้ว */
+  version: number;
+  productName: string | null;
+  deviceColor: string | null;
+  deviceStorage: string | null;
+  /** เลขรุ่นของเครื่อง เช่น MJXR4ZP/A */
+  modelNumber: string | null;
+  serialNumber: string;
+  imei: string | null;
+  stockCode: string | null;
+  batteryHealth: number | null;
+  branchName: string | null;
+  parts: PartsHistory;
+}
+
+export type PartsCheckFilter = 'UNCHECKED' | 'CHECKED' | 'ALL';
+
+export interface PartsCheckList {
+  counts: { unchecked: number; checked: number; all: number };
+  page: PageResponse<PartsCheckItem>;
+}
+
 // ─── Device Service Log (ประวัติซ่อม/อะไหล่รายเครื่อง — เครื่องมือสอง) ────
 export type DeviceServiceType = 'SELF' | 'OUTSOURCED';
 
