@@ -20,6 +20,13 @@ const paid = {
 };
 
 describe('billRefundOptions (FIX-228 → FIX-230)', () => {
+  it('blocks every option while a correction waits for the contract system (FIX-251)', () => {
+    const waiting = billRefundOptions({ ...paid, correctionPending: true });
+    expect(waiting.map((o) => o.action)).toEqual(['REFUND', 'RETURN_ITEMS', 'EXCHANGE']);
+    expect(waiting.every((o) => o.blockedReason?.includes('กำลังแก้ยอดเงิน'))).toBe(true);
+    expect(billRefundOptions({ ...paid, correctionPending: false })).toEqual(billRefundOptions(paid));
+  });
+
   it('cash bill: cancel, return items or exchange', () => {
     expect(billRefundOptions(paid).map((o) => [o.action, o.label, o.blockedReason])).toEqual([
       ['REFUND', 'ยกเลิกบิล', null],

@@ -16,6 +16,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   'เก๊ะเงินสด': 'bg-amber-100 text-amber-700',
   'ตรวจนับ': 'bg-cyan-100 text-cyan-700',
   'แก้ไขข้อมูล': 'bg-fuchsia-100 text-fuchsia-700',
+  'แก้ยอดเงิน': 'bg-indigo-100 text-indigo-700',   // FIX-251
   'ลบข้อมูล': 'bg-rose-100 text-rose-700',
 };
 

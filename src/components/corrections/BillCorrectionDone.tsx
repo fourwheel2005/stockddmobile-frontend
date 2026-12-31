@@ -4,6 +4,7 @@ import { correctionsApi, type BillCorrectionResult } from '@/api/corrections';
 import type { SalesOrderResponse } from '@/types/api';
 import { ChangeRow } from './BeforeAfter';
 import { Notice } from './fields';
+import { ReprintReceiptButton } from './ReprintReceiptButton';
 
 /** ผลหลังยืนยัน — "กำลังแก้" เปลี่ยนเป็นผลจริงเองเมื่อระบบสินเชื่อตอบ */
 export function BillCorrectionDone({ order, result, signed }: {
@@ -42,6 +43,10 @@ export function BillCorrectionDone({ order, result, signed }: {
         <div className="font-semibold">แก้บิล {order.billNo} แล้ว (แก้ไขครั้งที่ {correction.editNo})</div>
         <div className="mt-1.5 space-y-1">{correction.changes.map((c) => <ChangeRow key={c.label} {...c} />)}</div>
       </Notice>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+        <span>ใบเสร็จที่ลูกค้าถืออยู่เป็นยอดเดิม</span>
+        <ReprintReceiptButton order={order} />
+      </div>
       {signed && <Notice role="note" icon={FileText}>ยอดเปลี่ยนหลังลูกค้าเซ็น ควรพิมพ์สัญญาและเซ็นใหม่</Notice>}
     </>
   );

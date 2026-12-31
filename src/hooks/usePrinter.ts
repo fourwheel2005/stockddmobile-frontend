@@ -31,8 +31,11 @@ export interface PrinterStatus {
 
 export interface ReceiptPrintOptions {
   openDrawer?: boolean;
-  /** Render HTML ของบิลเดียวกับ orderId สำหรับ fallback ผ่าน print dialog */
-  browserPrint?: (context: { duplicate: boolean }) => Promise<void>;
+  /**
+   * Render HTML ของบิลเดียวกับ orderId สำหรับ fallback ผ่าน print dialog
+   * `correctionCount` = จำนวนครั้งที่บิลถูกแก้ตามเซิร์ฟเวอร์ — ส่งต่อให้ `currentBill` กันพิมพ์ยอดก่อนแก้ (FIX-251)
+   */
+  browserPrint?: (context: { duplicate: boolean; correctionCount: number }) => Promise<void>;
 }
 
 /**
@@ -157,7 +160,7 @@ export function usePrinter() {
         jobId: job.id,
       }, {
         browserPrint: browserPrint
-          ? () => browserPrint({ duplicate })
+          ? () => browserPrint({ duplicate, correctionCount: data.correctionCount ?? 0 })
           : undefined,
       });
 

@@ -19,7 +19,8 @@ import { isContractBill } from '@/lib/pos/contractPayment';
 import { usePrinter } from '@/hooks/usePrinter';
 import { printAndConfirmReceipt } from '@/lib/printer/browserPrintConfirmation';
 import { formatTHB, formatDateTime } from '@/lib/format';
-import { returnBadge } from '@/lib/pos/billRefund';
+import { CORRECTION_PENDING_REASON, returnBadge } from '@/lib/pos/billRefund';
+import { currentBill } from '@/lib/pos/currentBill';
 import { shopDayKey } from '@/lib/datetime';
 import type { FinancePayoutStatus, RepairStatus, RepairTicket, SalesOrderResponse, SalesOrderStatus } from '@/types/api';
 import { FINANCE_PARTNER_LABEL } from '@/types/api';
@@ -127,6 +128,8 @@ export function SalesHistoryPage() {
       to: day || undefined,
       q: q || undefined,
     }),
+    // FIX-251: มีบิลที่รอระบบสินเชื่อตอบ → ดูใหม่เรื่อยๆ จนรู้ผล
+    refetchInterval: (query) => (query.state.data?.content.some((o) => o.correctionPending) ? 15_000 : false),
   });
 
   // งานซ่อม — แทรกในหน้าแรกเมื่อดู "ทุกสถานะ" (ไม่กรองสถานะบิลขาย). ดึงมาชุดเดียวแล้วกรอง client-side
@@ -170,8 +173,8 @@ export function SalesHistoryPage() {
     try {
       await printer.printReceipt(order.id, {
         openDrawer: false,
-        browserPrint: async ({ duplicate }) => {
-          setPrintOrder({ order, duplicate });
+        browserPrint: async ({ duplicate, correctionCount }) => {
+          setPrintOrder({ order: await currentBill(order, correctionCount), duplicate });
           await new Promise((resolve) => setTimeout(resolve, 150));
           printAndConfirmReceipt();
         },
@@ -265,6 +268,11 @@ export function SalesHistoryPage() {
                   <td className="px-5 py-3">
                     <span className={STATUS_BADGE[row.sale.status]}>{STATUS_LABEL[row.sale.status]}</span>
                     {returnBadge(row.sale) && <span className="badge-amber ml-1 whitespace-nowrap">{returnBadge(row.sale)}</span>}
+                    {/* FIX-251: ADMIN แก้ยอดเงิน — รายละเอียดอยู่ในหน้าบิล */}
+                    {row.sale.correctionPending
+                      ? <span className="badge-amber ml-1 whitespace-nowrap">กำลังแก้ยอด</span>
+                      : (row.sale.correctionCount ?? 0) > 0
+                        && <span className="badge-slate ml-1 whitespace-nowrap">แก้ยอดแล้ว {row.sale.correctionCount} ครั้ง</span>}
                   </td>
                   <td className="px-5 py-3 text-xs">{row.sale.createdBy}</td>
                   <td className="px-5 py-3 text-xs text-slate-500">
@@ -272,8 +280,9 @@ export function SalesHistoryPage() {
                       <span>{formatDateTime(row.sale.saleDate ?? row.sale.closedAt ?? row.sale.createdAt)}</span>
                       {canEditSaleDate && (row.sale.status === 'PAID' || row.sale.status === 'REFUNDED')
                         && !isContractBill(row.sale.note) && (
-                        <button type="button" className="rounded p-1 text-brand-600 hover:bg-brand-50"
-                                title="แก้วันที่ขาย" aria-label={`แก้วันที่ขายบิล ${row.sale.billNo}`}
+                        <button type="button" className="rounded p-1 text-brand-600 hover:bg-brand-50 disabled:opacity-40"
+                                disabled={row.sale.correctionPending}
+                                title={row.sale.correctionPending ? CORRECTION_PENDING_REASON : 'แก้วันที่ขาย'} aria-label={`แก้วันที่ขายบิล ${row.sale.billNo}`}
                                 onClick={() => setDateEditOrder(row.sale)}>
                           <CalendarClock className="h-3.5 w-3.5" />
                         </button>
@@ -299,10 +308,13 @@ export function SalesHistoryPage() {
                         )}
                         {row.sale.status === 'PAID' && (
                           <button
-                            className="rounded p-1.5 text-brand-700 hover:bg-brand-50"
-                            title={row.sale.taxInvoiceNo
-                              ? `พิมพ์ใบกำกับ ${row.sale.taxInvoiceNo}`
-                              : 'ออกใบกำกับภาษีเต็มรูปแบบ'}
+                            className="rounded p-1.5 text-brand-700 hover:bg-brand-50 disabled:opacity-40"
+                            disabled={row.sale.correctionPending}
+                            title={row.sale.correctionPending
+                              ? CORRECTION_PENDING_REASON
+                              : row.sale.taxInvoiceNo
+                                ? `พิมพ์ใบกำกับ ${row.sale.taxInvoiceNo}`
+                                : 'ออกใบกำกับภาษีเต็มรูปแบบ'}
                             onClick={() => setTaxInvoiceFor(row.sale)}>
                             <FileText className="h-4 w-4" />
                           </button>

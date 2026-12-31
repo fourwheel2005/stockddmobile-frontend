@@ -51,7 +51,7 @@ export function ExchangeBillPicker({ onClose, onPick }: {
           <ul className="space-y-2">
             {bills.map((o) => {
               const opt = billRefundOptions(o).find((x) => x.action === 'EXCHANGE');
-              const why = o.taxInvoiceNo ? 'ออกใบกำกับแล้ว — ต้องทำใบลดหนี้' : !opt ? 'ไม่มีรายการเหลือให้คืน' : null;
+              const why = o.taxInvoiceNo ? 'ออกใบกำกับแล้ว — ต้องทำใบลดหนี้' : !opt ? 'ไม่มีรายการเหลือให้คืน' : opt.blockedReason;
               return (
                 <li key={o.id}>
                   <button type="button" disabled={!!why} onClick={() => onPick(o)}

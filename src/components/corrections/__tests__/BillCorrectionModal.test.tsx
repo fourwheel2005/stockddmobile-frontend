@@ -12,6 +12,10 @@ import type { SalesOrderResponse } from '@/types/api';
 import { BillCorrectionModal } from '../BillCorrectionModal';
 
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+// เครื่องพิมพ์จำลอง: ไม่มีเครื่องพิมพ์ความร้อน → พิมพ์ผ่านเบราว์เซอร์ และเซิร์ฟเวอร์บอกว่าบิลถูกแก้ 1 ครั้ง
+const printReceipt = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/usePrinter', () => ({ usePrinter: () => ({ printing: false, printReceipt }) }));
+vi.mock('@/lib/printer/browserPrintConfirmation', () => ({ printAndConfirmReceipt: vi.fn() }));
 
 const PREVIEW = 'POST /pos/orders/order-1/correction/preview';
 const CONFIRM = 'POST /pos/orders/order-1/correction';
@@ -86,6 +90,26 @@ describe('แก้ไขบิล: แก้ตัวเลข → ก่อน
     expect(sent.body).toMatchObject({ cash: 1480, transfer: 2000, check: 'a'.repeat(64), note: 'ลูกค้าโอนมา' });
     expect(sent.body.requestKey).toMatch(/^[0-9a-f-]{36}$/);
     expect(view.text()).toContain('แก้บิล INV-TEST-1 แล้ว (แก้ไขครั้งที่ 1)');
+  });
+
+  it('แก้เสร็จแล้วพิมพ์ใบเสร็จใหม่ได้ เป็นยอดใหม่พร้อมครั้งที่แก้', async () => {
+    printReceipt.mockImplementation(async (_id: string, o: { openDrawer: boolean; browserPrint: (c: object) => Promise<void> }) => {
+      expect(o.openDrawer).toBe(false);
+      await o.browserPrint({ duplicate: true, correctionCount: 1 });
+    });
+    const { server } = await openDialog({
+      [PREVIEW]: billPreview(), [CONFIRM]: applied,
+      'GET /pos/orders/order-1': testOrder({ correctionCount: 1, cashAmount: 1480, transferAmount: 2000 }),
+    });
+    await toCodeStep();
+    await confirmWith('1234');
+    await click(button(view.root, 'พิมพ์ใบเสร็จใหม่'));
+    expect(printReceipt).toHaveBeenCalledWith('order-1', expect.anything());
+    expect(server.sent('GET /pos/orders/order-1')).toHaveLength(1);   // หน้าจอยังถือบิลก่อนแก้ → โหลดใหม่ก่อนพิมพ์
+    const paper = document.body.querySelector('.receipt-print')!.textContent;
+    expect(paper).toContain('แก้ไขครั้งที่ 1');
+    expect(paper).toContain('เงินโอน:฿2,000.00');
+    expect(view.root.querySelector('.receipt-print')).toBeNull();   // อยู่นอกหน้าต่าง
   });
 
   it('กะที่ปิดแล้ว สัญญา และคำเตือนขึ้นก่อนยืนยัน', async () => {

@@ -152,8 +152,8 @@ export function SerialsModal({ variantId, productName, sku, onClose, highlightId
       }
       const opts = billRefundOptions(order);
       const pick = opts.find((o) => o.action === 'RETURN_ITEMS') ?? opts.find((o) => !o.blockedReason);
-      if (!pick) {
-        toast.error(opts[0]?.blockedReason ?? `บิล ${order.billNo} คืนอัตโนมัติไม่ได้`, { duration: 9000 });
+      if (!pick || pick.blockedReason) {
+        toast.error((pick ?? opts[0])?.blockedReason ?? `บิล ${order.billNo} คืนอัตโนมัติไม่ได้`, { duration: 9000 });
         return;
       }
       refundFlow.start(order, pick.action, { preselectSerialId: serialId });

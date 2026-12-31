@@ -7,8 +7,9 @@ import { extractErrorMessage } from '@/api/client';
 import { useAuthStore } from '@/stores/authStore';
 import { formatTHB, formatDateTime } from '@/lib/format';
 import { BillCorrectionAction } from '@/components/corrections/BillCorrectionAction';
+import { BillCorrectionHistory, CorrectionPendingNotice } from '@/components/corrections/BillCorrectionHistory';
 import { BillRefundButtons, useBillRefundFlow } from '@/components/sales/BillRefundFlow';
-import { returnBadge } from '@/lib/pos/billRefund';
+import { CORRECTION_PENDING_REASON, returnBadge } from '@/lib/pos/billRefund';
 import type { PaymentMethod, SalesOrderStatus } from '@/types/api';
 
 const STATUS_LABEL: Record<SalesOrderStatus, { text: string; cls: string }> = {
@@ -53,6 +54,8 @@ export function OrderDetailPage() {
     queryKey: ['order-detail', id],
     queryFn: () => posApi.getOrder(id!),
     enabled: !!id,
+    // FIX-251: "กำลังแก้" → ถามซ้ำจนรู้ผล (นานเกิน 2 นาทีแล้วค่อยถามห่างขึ้น)
+    refetchInterval: ({ state }) => (state.data?.correctionPending ? (state.dataUpdateCount < 30 ? 4_000 : 15_000) : false),
   });
 
   // แก้ทุนย้อนหลังของบรรทัดพิมพ์เอง — กรอกเป็น "รหัสตัวอักษร" (convention เดิม ไม่โชว์เลขทุนบนจอ) FIX-110
@@ -123,6 +126,8 @@ export function OrderDetailPage() {
           <BillCorrectionAction order={o} />
         </div>
       </div>
+
+      <CorrectionPendingNotice key={o.id} order={o} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* ลูกค้า + การชำระ */}
@@ -207,9 +212,9 @@ export function OrderDetailPage() {
                             พิมพ์เอง · ไม่ตัดสต็อก
                             {canEditCost && (
                               <button type="button" onClick={() => promptFixCost(it.id)}
-                                      disabled={fixCost.isPending}
-                                      className="inline-flex items-center gap-0.5 rounded border border-amber-300 px-1 py-0.5 text-[10px] font-medium hover:bg-amber-50"
-                                      title="กรอก/แก้ทุนย้อนหลังเป็นรหัสตัวอักษร — รายงานกำไรจะคิดทุนนี้">
+                                      disabled={fixCost.isPending || o.correctionPending}
+                                      className="inline-flex items-center gap-0.5 rounded border border-amber-300 px-1 py-0.5 text-[10px] font-medium hover:bg-amber-50 disabled:opacity-40"
+                                      title={o.correctionPending ? CORRECTION_PENDING_REASON : 'กรอก/แก้ทุนย้อนหลังเป็นรหัสตัวอักษร — รายงานกำไรจะคิดทุนนี้'}>
                                 <Pencil className="h-2.5 w-2.5" /> แก้ทุน
                               </button>
                             )}
@@ -300,6 +305,8 @@ export function OrderDetailPage() {
               </ul>
             </div>
           )}
+
+          <BillCorrectionHistory order={o} />
 
           {o.note && (
             <div className="card">

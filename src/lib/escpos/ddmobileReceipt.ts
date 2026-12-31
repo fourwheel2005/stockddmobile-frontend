@@ -14,6 +14,8 @@ export interface ReceiptData {
     website?: string | null;
   };
   billNo: string;
+  /** FIX-251: ADMIN แก้ยอดเงินบิลนี้มาแล้วกี่ครั้ง · ไม่มี/0 = ไม่เคยแก้ */
+  correctionCount?: number | null;
   issuedAt: string;       // ISO timestamp
   cashier: string;
   customerName?: string | null;
@@ -130,7 +132,9 @@ export function buildDDMobileReceipt(
     b.align('C').bold(true).inverse(true).textln(' พิมพ์ซ้ำ — DUPLICATE ').inverse(false).bold(false);
   }
 
-  b.align('C').bold(true).textln('ใบเสร็จรับเงิน / Receipt').bold(false).newline();
+  b.align('C').bold(true).textln('ใบเสร็จรับเงิน / Receipt').bold(false);
+  if ((data.correctionCount ?? 0) > 0) b.bold(true).textln(`แก้ไขครั้งที่ ${data.correctionCount}`).bold(false);
+  b.newline();
 
   // ─── Bill info ──────────────────────────────────
   b.align('L');

@@ -1,5 +1,5 @@
 import type { Correction, CorrectionWarning } from '@/api/corrections';
-import { satangText } from './money';
+import { satangText, signedBahtText } from './money';
 import { toSatang } from '@/lib/pos/tender';
 
 export const DOC_LABEL: Record<Correction['docType'], string> = {
@@ -14,6 +14,15 @@ export function varianceText(baht: number | null): string {
 
 /** หมายเหตุไม่บังคับ — ไม่กรอกให้บอกตรงๆ (H3) */
 export const noteText = (note: string | null) => note?.trim() || 'ไม่ได้ระบุ';
+
+export const drawerText = (cashDelta: number) =>
+  (toSatang(cashDelta) === 0 ? 'เงินสดในเก๊ะไม่เปลี่ยน' : `เงินสดในเก๊ะ ${signedBahtText(cashDelta)} บาท`);
+
+/** สัญญาที่แก้ไปพร้อมกัน · null = ไม่มีสัญญา หรือเลือกไม่แก้ */
+export function contractsText({ contractNumber, toContractNumber }: Pick<Correction, 'contractNumber' | 'toContractNumber'>): string | null {
+  if (toContractNumber) return `ย้ายจากสัญญา ${contractNumber ?? '-'} ไปสัญญา ${toContractNumber}`;
+  return contractNumber ? `สัญญา ${contractNumber}` : null;
+}
 
 const CONTRACT_STATUS: Record<string, string> = {
   active: 'กำลังผ่อน', closed: 'ปิดแล้ว',

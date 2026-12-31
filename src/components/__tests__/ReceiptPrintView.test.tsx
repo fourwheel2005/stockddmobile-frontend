@@ -36,6 +36,12 @@ describe('ReceiptPrintView document marking', () => {
     expect(html).toContain('สำเนา / DUPLICATE');
   });
 
+  it('says which correction this is, only on a corrected bill (FIX-251)', () => {
+    expect(renderToStaticMarkup(<ReceiptPrintView order={{ ...order, correctionCount: 3 }} />)).toContain('แก้ไขครั้งที่ 3');
+    expect(renderToStaticMarkup(<ReceiptPrintView order={{ ...order, correctionCount: 0 }} />))
+      .toBe(renderToStaticMarkup(<ReceiptPrintView order={order} />));
+  });
+
   it('adds the supplied LINE QR image at the bottom of an ordinary receipt', () => {
     const html = renderToStaticMarkup(<ReceiptPrintView order={order} />);
 

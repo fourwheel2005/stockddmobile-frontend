@@ -31,6 +31,7 @@ import {
   firstInstallmentBlockedReason, firstInstallmentToday,
   TRADE_IN_INTAKE_POLICY,
 } from '@/lib/pos/tradeIn';
+import { currentBill } from '@/lib/pos/currentBill';
 import { defaultPayToday } from '@/lib/pos/installmentLines';
 import { monthsOfPlan, pickInstallmentDefaults, planLabel, plansForCart } from '@/lib/pos/installmentPlanPick';
 import { PaymentSplitEditor, validateSplit } from '@/components/pos/PaymentSplitEditor';
@@ -688,9 +689,11 @@ export function PosTerminalPage() {
   const printReceiptInBrowser = async ({
     order,
     duplicate,
-  }: { order: SalesOrderResponse; duplicate: boolean }) => {
+    correctionCount,
+  }: { order: SalesOrderResponse; duplicate: boolean; correctionCount: number }) => {
+    const bill = await currentBill(order, correctionCount);
     setRepairToPrint(null);
-    setReceiptToPrint({ order, duplicate });
+    setReceiptToPrint({ order: bill, duplicate });
     await new Promise((resolve) => setTimeout(resolve, 300));
     printAndConfirmReceipt();
   };
@@ -854,7 +857,7 @@ export function PosTerminalPage() {
         ? printer.printTaxInvoice(order.id, { openDrawer: true })
         : printer.printReceipt(order.id, {
           openDrawer: true,
-          browserPrint: ({ duplicate }) => printReceiptInBrowser({ order, duplicate }),
+          browserPrint: (context) => printReceiptInBrowser({ order, ...context }),
         });
       documentPrint.catch((error) => console.error('Auto-print sale document failed:', error));
       if (printShippingLabelAfterCheckout) {
@@ -885,7 +888,7 @@ export function PosTerminalPage() {
     setLastBill(order);
     printer.printReceipt(order.id, {
       openDrawer: true,
-      browserPrint: ({ duplicate }) => printReceiptInBrowser({ order, duplicate }),
+      browserPrint: (context) => printReceiptInBrowser({ order, ...context }),
     }).catch((e) => {
       console.error('Auto-print (ค่างวด) failed:', e);
     });
@@ -2028,7 +2031,7 @@ export function PosTerminalPage() {
                 printing={printer.printing}
                 onPrintReceipt={() => printer.printReceipt(lastBill.id, {
                   openDrawer: false,
-                  browserPrint: ({ duplicate }) => printReceiptInBrowser({ order: lastBill, duplicate }),
+                  browserPrint: (context) => printReceiptInBrowser({ order: lastBill, ...context }),
                 }).catch(() => undefined)}
                 onPrintTaxInvoice={() => printer.printTaxInvoice(lastBill.id, { openDrawer: false })
                   .catch(() => undefined)}
@@ -2094,7 +2097,7 @@ export function PosTerminalPage() {
           printing={printer.printing}
           onPrint={(order) => printer.printReceipt(order.id, {
             openDrawer: false,
-            browserPrint: ({ duplicate }) => printReceiptInBrowser({ order, duplicate }),
+            browserPrint: (context) => printReceiptInBrowser({ order, ...context }),
           })}
         />
       )}

@@ -41,6 +41,7 @@ export function ReceiptPrintView({ order, shopName = 'Stockdd Mobile', duplicate
         <h1 className="text-xl font-bold">{shopName}</h1>
         <p className="text-xs text-slate-600">ใบเสร็จรับเงิน / Receipt</p>
         {duplicate && <p className="text-sm font-bold">สำเนา / DUPLICATE</p>}
+        {(order.correctionCount ?? 0) > 0 && <p className="text-sm font-bold">แก้ไขครั้งที่ {order.correctionCount}</p>}
       </div>
 
       <hr className="my-3 border-dashed border-slate-400" />

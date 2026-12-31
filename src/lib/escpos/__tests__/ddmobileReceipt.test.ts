@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildDDMobileReceipt, type ReceiptData } from '../ddmobileReceipt';
+import { encodeCp874 } from '../cp874';
 
 function makeReceipt(overrides: Partial<ReceiptData> = {}): ReceiptData {
   return {
@@ -60,6 +61,15 @@ describe('buildDDMobileReceipt', () => {
         productName: 'ค่างวด · สัญญา C7KQ2M · ใบเสร็จ #0007 · ค่างวด#3 1,400.00, ค่าปรับ ค่างวด#3 (ค้าง 3 วัน) 150.00 · คงเหลือ 2,800.00' }],
     })));
     for (const part of ['C7KQ2M', '#0007', '1,400.00', '150.00', '2,800.00']) expect(str).toContain(part);
+  });
+
+  it('says which correction this is, and prints an untouched bill byte for byte as before (FIX-251)', () => {
+    const words = Array.from(encodeCp874('แก้ไขครั้งที่ 2'));
+    expect(containsSequence(buildDDMobileReceipt(makeReceipt({ correctionCount: 2 })), words)).toBe(true);
+    const plain = buildDDMobileReceipt(makeReceipt());
+    expect(containsSequence(plain, Array.from(encodeCp874('แก้ไขครั้งที่')))).toBe(false);
+    expect(buildDDMobileReceipt(makeReceipt({ correctionCount: 0 }))).toEqual(plain);
+    expect(buildDDMobileReceipt(makeReceipt({ correctionCount: null }))).toEqual(plain);
   });
 
   it('ends with cut command', () => {

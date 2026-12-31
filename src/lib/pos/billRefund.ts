@@ -26,7 +26,7 @@ type Line = Pick<SalesOrderItemResponse, 'imei' | 'serialNumber' | 'custom'>
 
 type RefundableOrder = Pick<SalesOrderResponse,
   'status' | 'paymentMethod' | 'taxInvoiceNo' | 'tradeInValue' | 'depositAppliedAmount' | 'depositNo'>
-  & Partial<Pick<SalesOrderResponse, 'returnedAmount' | 'exchangeCreditAmount' | 'exchangeFromBillNo'>>
+  & Partial<Pick<SalesOrderResponse, 'returnedAmount' | 'exchangeCreditAmount' | 'exchangeFromBillNo' | 'correctionPending'>>
   & { items: Line[] };
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -77,7 +77,15 @@ export function fullRefundBlockedReason(o: RefundableOrder): string | null {
   return null;
 }
 
+/** FIX-251: ส่งยอดใหม่ไประบบสินเชื่อแล้วยังไม่รู้ผล — ทำอย่างอื่นกับบิลนี้ก่อนไม่ได้ (backend บังคับซ้ำ) */
+export const CORRECTION_PENDING_REASON = 'บิลนี้กำลังแก้ยอดเงิน รอให้เสร็จก่อน';
+
 export function billRefundOptions(o: RefundableOrder): BillRefundOption[] {
+  const options = openOptions(o);
+  return o.correctionPending ? options.map((opt) => ({ ...opt, blockedReason: CORRECTION_PENDING_REASON })) : options;
+}
+
+function openOptions(o: RefundableOrder): BillRefundOption[] {
   if (o.status !== 'PAID') return [];
   // FIX-231: รับคืนครบแล้วบิลยัง PAID (ร้านเก็บเงินไว้) — ไม่มีอะไรให้ทำต่อ ไม่ต้องโชว์ปุ่มยกเลิกที่กดไม่ได้
   if (hasReturns(o) && !o.items.some((i) => remainingQty(i) > 0)) return [];
