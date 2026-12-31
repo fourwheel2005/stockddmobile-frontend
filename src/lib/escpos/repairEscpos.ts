@@ -5,7 +5,7 @@ import { formatInShopZone, parseServerDateTime } from '../datetime';
 
 export type RepairSlipMode = 'INTAKE' | 'RECEIPT';
 
-const PAY_LABEL: Record<string, string> = {
+export const PAY_LABEL: Record<string, string> = {
   CASH: 'เงินสด', TRANSFER: 'โอน', CARD: 'บัตร', QR: 'QR', INSTALLMENT: 'ผ่อน', MIXED: 'ผสม',
 };
 

@@ -2,7 +2,7 @@ import { formatTHB, formatDateTime } from '@/lib/format';
 import { hasRealImei } from '@/lib/escpos/ddmobileReceipt';
 import { LINE_QR_IMAGE_URL } from '@/assets/lineQr';
 import type { PaymentMethod, SalesOrderResponse, ShippingPartner } from '@/types/api';
-import { ArrowLeftRight, Banknote, Check, Package } from 'lucide-react';
+import { ArrowLeftRight, Banknote, Check, CreditCard, Package, QrCode } from 'lucide-react';
 
 const PAYMENT_TH: Record<PaymentMethod, string> = {
   CASH: 'เงินสด',
@@ -231,21 +231,18 @@ export function ReceiptPrintView({ order, shopName = 'Stockdd Mobile', duplicate
             </div>
           </>
         )}
+        {/* แยกช่องทางของยอดรับวันนี้ (FIX-097) · บิลที่ไม่ผ่อนแยกเฉพาะที่ถูกแก้ (FIX-251) */}
+        {((order.paymentMethod === 'INSTALLMENT' && order.installmentMonths) || (order.correctionCount ?? 0) > 0) && ([
+          ['เงินสด', order.cashAmount, Banknote], ['เงินโอน', order.transferAmount, ArrowLeftRight],
+          ['บัตร', order.cardAmount, CreditCard], ['QR', order.qrAmount, QrCode],
+        ] as const).map(([label, amount, Icon]) => (amount ?? 0) > 0 && (
+          <div key={label} className="flex justify-between text-slate-500">
+            <span className="pl-3"><Icon className="inline h-4 w-4 align-[-2px]" /> {label}:</span>
+            <span>{formatTHB(amount)}</span>
+          </div>
+        ))}
         {order.paymentMethod === 'INSTALLMENT' && order.installmentMonths && (
           <>
-            {/* แยกเงินสด/เงินโอน ของยอดรับวันนี้ (FIX-097) */}
-            {(order.cashAmount ?? 0) > 0 && (
-              <div className="flex justify-between text-slate-500">
-                <span className="pl-3"><Banknote className="inline h-4 w-4 align-[-2px]" /> เงินสด:</span>
-                <span>{formatTHB(order.cashAmount ?? 0)}</span>
-              </div>
-            )}
-            {(order.transferAmount ?? 0) > 0 && (
-              <div className="flex justify-between text-slate-500">
-                <span className="pl-3"><ArrowLeftRight className="inline h-4 w-4 align-[-2px]" /> เงินโอน:</span>
-                <span>{formatTHB(order.transferAmount ?? 0)}</span>
-              </div>
-            )}
             <div className="flex justify-between">
               <span>ผ่อน {order.installmentMonths} เดือน:</span>
               <span>

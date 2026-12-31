@@ -145,7 +145,7 @@ export function OrderDetailPage() {
             <div className="card-body">
               <Row label="วิธีชำระ" value={o.paymentMethod ?? '-'} />
               {o.cashAmount > 0 && <Row label="เงินสด" value={formatTHB(o.cashAmount)} />}
-              {o.transferAmount > 0 && <Row label="โอน / QR" value={formatTHB(o.transferAmount + o.qrAmount)} />}
+              {o.transferAmount + o.qrAmount > 0 && <Row label="โอน / QR" value={formatTHB(o.transferAmount + o.qrAmount)} />}
               {o.cardAmount > 0 && <Row label="บัตร" value={formatTHB(o.cardAmount)} />}
               {(o.depositAppliedAmount ?? 0) > 0 && (
                 <Row label={`มัดจำที่จ่ายไว้ก่อน${o.depositNo ? ` (${o.depositNo})` : ''}`} value={formatTHB(o.depositAppliedAmount ?? 0)} />

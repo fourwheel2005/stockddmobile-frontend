@@ -61,8 +61,10 @@ export interface ReceiptData {
   depositNo?: string | null;
   exchangeCreditAmount?: number | null; // FIX-230: เครดิตเปลี่ยนเครื่องจากบิลเดิม
   exchangeFromBillNo?: string | null;
-  downCash?: number | null;        // เงินดาวน์ส่วนที่จ่ายสด
-  downTransfer?: number | null;    // เงินดาวน์ส่วนที่โอน
+  downCash?: number | null;        // เงินที่รับเป็นสด (บิลผ่อน = ยอดจ่ายวันนี้ · บิลอื่น = ทั้งบิล)
+  downTransfer?: number | null;    // ส่วนที่โอน
+  downCard?: number | null;        // FIX-251: บัตร/QR ของบิลที่ ADMIN แก้ช่องทางรับเงิน
+  downQr?: number | null;
   monthlyAmount?: number | null;
   shippingPartner?: string | null;
   shippingTrackingNo?: string | null;
@@ -83,6 +85,7 @@ const PAYMENT_TH: Record<string, string> = {
   TRANSFER: 'โอนเงิน / QR',
   QR: 'QR / พร้อมเพย์',
   INSTALLMENT: 'ผ่อนชำระรายเดือน',
+  MIXED: 'ผสม (สด+โอน/บัตร/QR)',
 };
 
 const PARTNER_TH: Record<string, string> = {
@@ -309,8 +312,11 @@ export function buildDDMobileReceipt(
   }
 
   // ─── Payment ────────────────────────────────────
+  const corrected = (data.correctionCount ?? 0) > 0;
   if (data.paymentMethod) {
-    b.justify('วิธีชำระ:', PAYMENT_TH[data.paymentMethod] ?? data.paymentMethod, W);
+    // บิลจ่ายผสมที่ไม่เคยแก้พิมพ์ "MIXED" มาตลอด — คงใบเดิมไว้ทุกตัวอักษร (FIX-251)
+    const known = corrected || data.paymentMethod !== 'MIXED' ? PAYMENT_TH[data.paymentMethod] : undefined;
+    b.justify('วิธีชำระ:', known ?? data.paymentMethod, W);
   }
   if (data.paymentReference) {
     b.justify('อ้างอิง:', data.paymentReference, W);
@@ -323,10 +329,14 @@ export function buildDDMobileReceipt(
   }
 
   // ─── Installment ────────────────────────────────
+  // ยอดชำระวันนี้ด้านบน = ดาวน์+อุปกรณ์เสริม · ที่นี่แตกตามช่องทาง + ค่างวด (FIX-097)
+  // บิลอื่นแตกเฉพาะที่ถูกแก้ (FIX-251)
+  if (corrected || (data.paymentMethod === 'INSTALLMENT' && data.installmentMonths)) {
+    for (const [label, amount] of [
+      ['เงินสด', data.downCash], ['เงินโอน', data.downTransfer], ['บัตร', data.downCard], ['QR', data.downQr],
+    ] as const) if ((amount ?? 0) > 0) b.justify(`  ${label}:`, fmtTHB(amount!), W);
+  }
   if (data.paymentMethod === 'INSTALLMENT' && data.installmentMonths) {
-    // ยอดชำระวันนี้ด้านบน = ดาวน์+อุปกรณ์เสริม · ที่นี่แตก เงินสด/เงินโอน + ค่างวด (FIX-097)
-    if ((data.downCash ?? 0) > 0) b.justify('  เงินสด:', fmtTHB(data.downCash!), W);
-    if ((data.downTransfer ?? 0) > 0) b.justify('  เงินโอน:', fmtTHB(data.downTransfer!), W);
     b.justify(`ผ่อน ${data.installmentMonths} เดือน:`, `${fmtTHB(data.monthlyAmount ?? 0)} / เดือน`, W);
     if ((data.firstInstallmentAmount ?? 0) > 0) {
       b.justify('จ่ายงวดที่ 1 แล้ว:', `เหลือ ${Math.max(0, data.installmentMonths - 1)} งวด`, W);

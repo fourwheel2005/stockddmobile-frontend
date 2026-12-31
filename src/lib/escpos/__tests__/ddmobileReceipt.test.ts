@@ -72,6 +72,31 @@ describe('buildDDMobileReceipt', () => {
     expect(buildDDMobileReceipt(makeReceipt({ correctionCount: null }))).toEqual(plain);
   });
 
+  it('prints every channel of a corrected bill, and only then for a bill that is not an installment (FIX-251)', () => {
+    const th = (t: string) => String.fromCharCode(...encodeCp874(t));
+    const print = (over: Partial<ReceiptData>) => String.fromCharCode(...buildDDMobileReceipt(makeReceipt(over)));
+    const split = { downCash: 1111, downTransfer: 2222, downCard: 3333, downQr: 4444 };
+    const rows: [string, string][] = [['เงินสด:', '1,111.00'], ['เงินโอน:', '2,222.00'], ['บัตร:', '3,333.00'], ['QR:', '4,444.00']];
+
+    for (const bill of [
+      { paymentMethod: 'MIXED', correctionCount: 1 },
+      { paymentMethod: 'INSTALLMENT', installmentMonths: 10, downPaymentAmount: 11110, correctionCount: 1 },
+      { paymentMethod: 'INSTALLMENT', installmentMonths: 10, downPaymentAmount: 11110 },
+    ]) {
+      const paper = print({ ...bill, ...split });
+      for (const [label, amount] of rows) expect(paper).toMatch(new RegExp(`${th(`  ${label}`)} +${amount}`));
+    }
+    const some = print({ paymentMethod: 'MIXED', correctionCount: 1, downCash: 0, downQr: 4444 });
+    expect(some).toContain('4,444.00');
+    expect(some).not.toContain(th('  เงินสด:'));
+    expect(some).toContain(th('ผสม (สด+โอน/บัตร/QR)'));
+
+    // ไม่เคยแก้ = ใบเดิมทุกตัวอักษร
+    const plain = makeReceipt({ paymentMethod: 'MIXED' });
+    expect(buildDDMobileReceipt({ ...plain, ...split, correctionCount: 0 })).toEqual(buildDDMobileReceipt(plain));
+    expect(print({ paymentMethod: 'MIXED' })).toMatch(/MIXED/);
+  });
+
   it('ends with cut command', () => {
     const bytes = buildDDMobileReceipt(makeReceipt(), { openDrawer: false });
     // GS V 0

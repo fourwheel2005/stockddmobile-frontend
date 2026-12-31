@@ -114,4 +114,10 @@ describe('หน้าบิลกับการแก้ยอดเงิน'
     await click(button(view.root, 'ลองใหม่'));
     expect(view.text()).toContain('แก้ไขครั้งที่ 1');
   });
+
+  it('รับเป็น QR อย่างเดียวก็ต้องเห็นยอด', async () => {
+    loginAs('ADMIN');
+    await show({ [ORDER]: bill({ cashAmount: 1480, transferAmount: 0, qrAmount: 2000 }) });
+    expect(view.text()).toContain('โอน / QR฿2,000.00');
+  });
 });

@@ -42,6 +42,19 @@ describe('ReceiptPrintView document marking', () => {
       .toBe(renderToStaticMarkup(<ReceiptPrintView order={order} />));
   });
 
+  it('shows every channel of a corrected bill, an untouched one stays as it was (FIX-251)', () => {
+    const split = { cashAmount: 1111, transferAmount: 2222, cardAmount: 3333, qrAmount: 4444 };
+    const page = (over: object) => renderToStaticMarkup(<ReceiptPrintView order={{ ...order, ...over } as SalesOrderResponse} />);
+    for (const bill of [
+      { paymentMethod: 'MIXED', correctionCount: 1 }, { paymentMethod: 'INSTALLMENT', installmentMonths: 10, downPaymentAmount: 11110 },
+    ]) {
+      const text = page({ ...bill, ...split }).replace(/<[^>]+>/g, '');
+      for (const row of ['เงินสด:฿1,111.00', 'เงินโอน:฿2,222.00', 'บัตร:฿3,333.00', 'QR:฿4,444.00']) expect(text).toContain(row);
+    }
+    expect(page({ correctionCount: 1, cashAmount: 100 }).replace(/<[^>]+>/g, '')).not.toContain('เงินโอน:');
+    expect(page({ ...split, correctionCount: 0 })).toBe(page({}));
+  });
+
   it('adds the supplied LINE QR image at the bottom of an ordinary receipt', () => {
     const html = renderToStaticMarkup(<ReceiptPrintView order={order} />);
 
