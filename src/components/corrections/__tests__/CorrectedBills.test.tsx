@@ -1,4 +1,5 @@
-import { button, click, hasButton, mount, settle, type Mounted } from '@/test/miniDom';
+import { button, click, hasButton, mount, settle, type, type Mounted } from '@/test/miniDom';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CashHistoryPanel } from '@/components/cash/CashHistoryPanel';
 import { CloseSessionModal } from '@/components/CloseSessionModal';
@@ -8,6 +9,14 @@ import type { CashSessionResponse } from '@/types/api';
 
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/hooks/usePrinter', () => ({ usePrinter: () => ({ printing: false, printCashSessionSummary: vi.fn() }) }));
+
+// นับสต็อกครบแล้ว — เหลือเงื่อนไขของการแก้บิลอย่างเดียวที่กันการปิดเก๊ะ
+vi.mock('@/components/cash/StockCountSection', () => ({
+  StockCountSection: ({ onChange }: { onChange: (p: unknown) => void }) => {
+    useEffect(() => onChange({ countedNew: 0 }), [onChange]);
+    return null;
+  },
+}));
 
 const LIST = 'GET /cash-register/s1/corrections';
 const control = (on: boolean) => ({
@@ -71,11 +80,13 @@ describe('บิลที่ถูกแก้ในหน้าปิดเก�
   it('มีบิลของกะนี้ที่กำลังแก้ = ปิดเก๊ะไม่ได้จนรู้ผล', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const server = await closing({ own: [testCorrection({ state: 'SENDING' })], earlier: [] });
+    await type(view.root.querySelectorAll('input').find((i) => i.getAttribute('type') === 'number')!, '0');
     expect(button(view.root, 'รอผลแก้บิลก่อนปิดเก๊ะ').disabled).toBe(true);
     server.routes[LIST] = { own: [testCorrection()], earlier: [] };
     vi.advanceTimersByTime(5_000);
     await settle();
     expect(hasButton(view.root, 'รอผลแก้บิลก่อนปิดเก๊ะ')).toBe(false);
+    expect(view.root.querySelectorAll('button').find((b) => b.className.includes('bg-rose-600'))!.disabled).toBe(false);
   });
 });
 
