@@ -40,6 +40,13 @@ describe('ContractPaymentPanel (FIX-247)', () => {
     for (const text of ['เบอร์ลงท้าย 4321', '2 / 12 งวด', '3 วัน', 'ค่าปรับ ค่างวด#3 (ค้าง 3 วัน)', 'ยอดที่ต้องชำระตอนนี้',
       '฿1,550.00', '฿2,950.00', '#0006', 'INV-9', 'ส่งสลิปมาแล้ว 1 ใบ']) expect(html).toContain(text);
   });
+  it('names the channel of a receipt an ADMIN split (FIX-251)', () => {
+    const of = (channel: 'CASH' | 'TRANSFER' | 'CASH_AND_TRANSFER') =>
+      render(<ContractSummary contract={{ ...contract, recent: [{ ...contract.recent[0], channel }] }} />);
+    expect(of('CASH_AND_TRANSFER')).toContain('#0006 · เงินสดและโอน');
+    expect(of('CASH')).toContain('#0006 · เงินสด');
+    expect(of('TRANSFER')).toContain('#0006 · โอน');
+  });
   it('notPayableHasNoButton', () => {
     const html = panel({ ...contract, payable: false, reason: 'สัญญานี้ปิดแล้ว ไม่มียอดให้รับ', open: [], owed: 0 });
     expect(html).toContain('สัญญานี้ปิดแล้ว ไม่มียอดให้รับ');

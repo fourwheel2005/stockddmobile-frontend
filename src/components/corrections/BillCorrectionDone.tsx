@@ -1,16 +1,16 @@
-import { CheckCircle2, Clock3, FileText, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, XCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { correctionsApi, type BillCorrectionResult } from '@/api/corrections';
+import { correctionsApi, type BillCorrectionResult, type CorrectionWarning } from '@/api/corrections';
 import type { SalesOrderResponse } from '@/types/api';
 import { ChangeRow } from './BeforeAfter';
 import { Notice } from './fields';
 import { ReprintReceiptButton } from './ReprintReceiptButton';
 
 /** ผลหลังยืนยัน — "กำลังแก้" เปลี่ยนเป็นผลจริงเองเมื่อระบบสินเชื่อตอบ */
-export function BillCorrectionDone({ order, result, signed }: {
+export function BillCorrectionDone({ order, result, warnings }: {
   order: SalesOrderResponse; result: BillCorrectionResult;
-  /** ลูกค้าเซ็นสัญญาไปแล้ว ยอดเปลี่ยนหลังเซ็น (S7) */
-  signed: boolean;
+  /** คำเตือนที่เห็นก่อนยืนยัน — ย้ำอีกครั้งเพราะบางข้อต้องทำต่อ เช่นเซ็นสัญญาใหม่ (S7) */
+  warnings: CorrectionWarning[];
 }) {
   const history = useQuery({
     queryKey: ['order-corrections', order.id], queryFn: () => correctionsApi.ofBill(order.id),
@@ -47,7 +47,7 @@ export function BillCorrectionDone({ order, result, signed }: {
         <span>ใบเสร็จที่ลูกค้าถืออยู่เป็นยอดเดิม</span>
         <ReprintReceiptButton order={order} />
       </div>
-      {signed && <Notice role="note" icon={FileText}>ยอดเปลี่ยนหลังลูกค้าเซ็น ควรพิมพ์สัญญาและเซ็นใหม่</Notice>}
+      {warnings.map((w) => <Notice key={w.message} role="note">{w.message}</Notice>)}
     </>
   );
 }

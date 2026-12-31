@@ -24,6 +24,10 @@ import type { SalesOrderResponse } from '@/types/api';
 
 type Method = 'CASH' | 'TRANSFER';
 
+const CHANNEL_TH: Record<ContractDetail['recent'][number]['channel'], string> = {
+  CASH: 'เงินสด', TRANSFER: 'โอน', CASH_AND_TRANSFER: 'เงินสดและโอน',
+};
+
 /** ข้อมูลสัญญาที่เลือก */
 export function ContractSummary({ contract: c }: { contract: ContractDetail }) {
   return (
@@ -79,7 +83,7 @@ export function ContractSummary({ contract: c }: { contract: ContractDetail }) {
         <div className="border-t border-slate-100 pt-1 text-slate-500">
           {c.recent.map((r) => (
             <div key={r.no} className="flex justify-between gap-2">
-              <span>{formatDateTime(r.at)} · #{String(r.no).padStart(4, '0')} · {r.channel === 'CASH' ? 'เงินสด' : 'โอน'}
+              <span>{formatDateTime(r.at)} · #{String(r.no).padStart(4, '0')} · {CHANNEL_TH[r.channel]}
                 {r.billNo ? ` · ${r.billNo}` : ''}</span>
               <span className="tabular-nums">{formatTHB(r.amount)}</span>
             </div>

@@ -33,7 +33,8 @@ export interface ContractDetail extends ContractRow {
   due: { next: boolean; dueDate: string | null; lines: ContractLine[]; total: number };
   owed: number;
   open: ContractOpenLine[];
-  recent: { no: number; at: string; amount: number; channel: 'CASH' | 'TRANSFER'; billNo: string | null }[];
+  /** CASH_AND_TRANSFER = ใบเสร็จที่ ADMIN แก้ให้แบ่งสด/โอน (FIX-251) */
+  recent: { no: number; at: string; amount: number; channel: 'CASH' | 'TRANSFER' | 'CASH_AND_TRANSFER'; billNo: string | null }[];
   waitingSlips: number;
 }
 

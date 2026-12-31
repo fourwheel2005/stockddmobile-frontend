@@ -112,6 +112,23 @@ describe('แก้ไขบิล: แก้ตัวเลข → ก่อน
     expect(view.root.querySelector('.receipt-print')).toBeNull();   // อยู่นอกหน้าต่าง
   });
 
+  it('คำเตือนจากระบบสินเชื่อแสดงตามข้อความ ไม่ขึ้นกับรหัส และย้ำอีกครั้งหลังแก้', async () => {
+    const messages = ['สัญญาที่จบแล้วจะกลับมาผ่อนต่อ', 'คำเตือนแบบใหม่ที่หน้าจอไม่รู้จัก'];
+    await openDialog({
+      [PREVIEW]: billPreview({ contract: contractPreview({
+        warnings: [{ code: 'REOPENS', message: messages[0] }, { code: 'SOMETHING_NEW', message: messages[1] }],
+      }) }),
+      [CONFIRM]: applied,
+    });
+    await type(field(view.root, 'เงินสด'), '1480');
+    await type(field(view.root, 'เงินโอน'), '2000');
+    await click(button(view.root, 'ดูผลก่อนยืนยัน'));
+    for (const m of messages) expect(view.root.querySelector('[role="alert"]')!.textContent).toContain(m);
+    await click(button(view.root, 'ถัดไป ใส่รหัสร้าน'));
+    await confirmWith('1234');
+    for (const m of messages) expect(view.text()).toContain(m);
+  });
+
   it('กะที่ปิดแล้ว สัญญา และคำเตือนขึ้นก่อนยืนยัน', async () => {
     const late = { code: 'LATE', message: 'หลังแก้ สัญญาจะค้าง 1 งวด ลูกค้าอาจได้ข้อความทวงหรือโดนล็อกเครื่อง' };
     const signed = { code: 'SIGNED', message: 'ยอดเปลี่ยนหลังเซ็น ควรพิมพ์และเซ็นใหม่' };

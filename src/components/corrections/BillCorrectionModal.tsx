@@ -161,7 +161,7 @@ export function BillCorrectionModal({ order, info, prefill, onClose }: Props) {
                   error={flow.codeError} unknown={flow.unknown} busy={flow.busy} onSubmit={() => void flow.send(code.trim(), form.note)} />
       )}
       {flow.step === 'DONE' && flow.result && (
-        <BillCorrectionDone order={order} result={flow.result} signed={warnings.some((w) => w.code === 'SIGNED')} />
+        <BillCorrectionDone order={order} result={flow.result} warnings={warnings} />
       )}
     </CorrectionDialog>
   );
