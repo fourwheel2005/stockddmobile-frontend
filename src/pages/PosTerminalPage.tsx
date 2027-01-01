@@ -491,7 +491,7 @@ export function PosTerminalPage() {
       }
       const next = deposit.dueAtSale > 0 ? 'เลือกรับเป็นเงินสด/โอนได้เลย' : 'จ่ายครบแล้ว ไม่ต้องรับเงินเพิ่ม กดปิดบิลได้เลย';
       toast.success(plan
-        ? `ขายใบ ${deposit.depositNo} แบบผ่อน · ดาวน์ ${formatTHB(plan.down)} − มัดจำ ${formatTHB(deposit.balance)} = จ่ายวันนี้ ${formatTHB(deposit.dueAtSale)} · ${plan.months} งวด × ${formatTHB(plan.monthly)} · ${next}`
+        ? `ขายใบ ${deposit.depositNo} แบบผ่อน · ดาวน์ ${formatTHB(plan.down)} − มัดจำ ${formatTHB(deposit.balance)} = จ่ายวันนี้ ${formatTHB(deposit.dueAtSale)} · ${plan.months} งวด × ${formatTHB(plan.monthly)}${planLockedForMe ? '' : ` · ${next}`}`
         : `ขายใบ ${deposit.depositNo} · มัดจำแล้ว ${formatTHB(deposit.balance)} · คงเหลือ ${formatTHB(deposit.remaining)} · ${next}`,
         { duration: 6000 });
     } catch (e) {

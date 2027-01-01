@@ -64,7 +64,7 @@ export function CorrectionDialog({ title, step, busy, onClose, footer, children 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/70 p-2 pt-[3vh] backdrop-blur-sm animate-modal-fade-in sm:p-4 sm:pt-[5vh]">
+    <div className="!m-0 fixed inset-0 z-50 flex items-start justify-center bg-slate-900/70 p-2 pt-[3vh] backdrop-blur-sm animate-modal-fade-in sm:p-4 sm:pt-[5vh]">
       <div ref={box} role="dialog" aria-modal="true" aria-label={title} onKeyDown={keepInside}
            className="flex max-h-[94vh] w-full max-w-2xl flex-col rounded-xl bg-white shadow-2xl animate-modal-zoom-in sm:max-h-[90vh]">
         <div className="shrink-0 border-b px-4 py-3 sm:px-5">
